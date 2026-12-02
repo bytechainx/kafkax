@@ -149,6 +149,45 @@ impl KafkaConsumer {
         self.rx.recv().await
     }
 
+    /// 批量接收：最多取 `max` 条消息。首条消息等待至多 `timeout`；
+    /// 拿到首条后立即排空当前已缓冲的消息（不再等待），因此单次调用
+    /// 通常返回「首条 + 缓冲余量」，条数可能小于 `max`。
+    ///
+    /// 适合回读/校验等吞吐敏感路径：一次调用摊薄接收开销，底层 fetch
+    /// 批次仍由 broker 侧 `fetch.max.bytes` 决定。
+    ///
+    /// # Errors
+    ///
+    /// `max == 0` 返回 [`KafkaError::Config`]；超时返回**空 `Vec`**
+    /// （区别于 [`recv_timeout`](Self::recv_timeout) 的 `Timeout` 错误，
+    /// 便于循环驱动）；拉取流失败返回底层映射错误，此时已取到的消息
+    /// 一并丢弃。
+    pub async fn recv_batch(
+        &mut self,
+        max: usize,
+        timeout: Duration,
+    ) -> KafkaResult<Vec<KafkaMessage>> {
+        if max == 0 {
+            return Err(KafkaError::Config("recv_batch max 不能为 0".into()));
+        }
+        self.pool.ensure_open()?;
+        let mut out = Vec::with_capacity(max.min(CONSUMER_BUFFER_CAPACITY));
+        match self.recv_timeout(timeout).await {
+            Ok(Some(message)) => out.push(message),
+            Ok(None) => return Ok(out),
+            Err(KafkaError::Timeout(_)) => return Ok(out),
+            Err(error) => return Err(error),
+        }
+        while out.len() < max {
+            match self.rx.try_recv() {
+                Ok(Ok(message)) => out.push(message),
+                Ok(Err(error)) => return Err(error),
+                Err(_) => break,
+            }
+        }
+        Ok(out)
+    }
+
     /// 带超时接收。
     ///
     /// # Errors
@@ -210,6 +249,21 @@ mod tests {
     #[test]
     fn consumer_buffer_is_intentionally_bounded() {
         assert_eq!(CONSUMER_BUFFER_CAPACITY, 64);
+    }
+
+    #[tokio::test]
+    async fn recv_batch_rejects_zero_max() {
+        let pool = KafkaPool::new(crate::config::KafkaConfig::default()).expect("配置合法");
+        // 不建立真实消费会话即可验证入参校验：max==0 在 ensure_open 前拒绝。
+        let mut consumer = KafkaConsumer {
+            rx: mpsc::channel(1).1,
+            pool,
+            task: tokio::spawn(async {}),
+        };
+        assert!(matches!(
+            consumer.recv_batch(0, Duration::from_millis(1)).await,
+            Err(KafkaError::Config(_))
+        ));
     }
 
     #[test]

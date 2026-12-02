@@ -6,8 +6,8 @@
 
 - 配置：`KafkaConfig` / `KafkaConfigBuilder` / `KafkaConfig::from_env` / `KafkaConfig::from_toml` / `KafkaConfig::security_protocol`
 - 连接池：`KafkaPool`（`connect` / `connect_from_env` / `new`（`new` 不建网）/ `producer` / `consumer` / `ping` / `health` / `health_check` / `stats` / `ensure_topic` / `delete_topic` / `close`），附 `KafkaHealth` / `KafkaPoolStats`
-- 生产：`KafkaProducer::publish`（等待 broker 确认，受投递超时与关闭信号约束，支持 key / headers）；`PublishRecord` / `Delivery`
-- 消费：`KafkaConsumer` / `ConsumerConfig`（`assign` + `with_start_offset`，显式分区 + 起始 offset，不依赖 group coordinator）；`KafkaMessage`
+- 生产：`KafkaProducer::publish`（等待 broker 确认，受投递超时与关闭信号约束，支持 key / headers）；`KafkaProducer::publish_batch`（按 `(topic, partition)` 分组的批量 produce，返回与输入同序的 `Vec<Delivery>`，部分提交语义见 rustdoc）；`PublishRecord` / `Delivery`
+- 消费：`KafkaConsumer` / `ConsumerConfig`（`assign` + `with_start_offset`，显式分区 + 起始 offset，不依赖 group coordinator）；`KafkaMessage`；`recv_batch`（首条等 `timeout` + 排空缓冲的批量接收，超时返回空 `Vec`）
 - 可靠语义：`OffsetCommitStore` / `MemoryOffsetStore` / `FileOffsetStore`（文件实现为原子写入）/ `AtLeastOnceConsumer`（显式 `ack` 后才推进位点）/ `resolve_start_offset`
 - 工具：`partition_for_key` / `encode_bus_id` / `parse_bus_id` / `map_kafka_error`；错误类型 `KafkaError` / `KafkaResult`
 - `ENV_*` / `DEFAULT_*` 常量：环境变量名与默认值
