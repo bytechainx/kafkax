@@ -121,6 +121,11 @@ impl KafkaPool {
         Ok(Arc::clone(cache.entry(key).or_insert(created)))
     }
 
+    /// 自动攒批状态；未启用（`batch_max_records == 0`）时返回 `None`。
+    pub(crate) fn batch_state(&self) -> Option<Arc<BatchState>> {
+        self.inner.batcher.clone()
+    }
+
     /// produce 压缩方式（当前固定不压缩，与 broker 默认行为一致）。
     pub(crate) fn compression() -> Compression {
         Compression::NoCompression

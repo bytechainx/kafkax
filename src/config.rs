@@ -50,6 +50,13 @@ pub const ENV_CONNECT_TIMEOUT_MS: &str = "FOUNDATIONX_KAFKAX_CONNECT_TIMEOUT_MS"
 pub const ENV_OPERATION_TIMEOUT_MS: &str = "FOUNDATIONX_KAFKAX_OPERATION_TIMEOUT_MS";
 /// `FOUNDATIONX_KAFKAX_DELIVERY_TIMEOUT_MS`：produce 投递确认截止时间（毫秒）。
 pub const ENV_DELIVERY_TIMEOUT_MS: &str = "FOUNDATIONX_KAFKAX_DELIVERY_TIMEOUT_MS";
+/// `FOUNDATIONX_KAFKAX_BATCH_MAX_RECORDS`：`publish` 自动攒批的记录数阈值；`0` 关闭攒批。
+pub const ENV_BATCH_MAX_RECORDS: &str = "FOUNDATIONX_KAFKAX_BATCH_MAX_RECORDS";
+/// `FOUNDATIONX_KAFKAX_BATCH_MAX_WAIT_MS`：`publish` 自动攒批的最长等待时间（毫秒）。
+pub const ENV_BATCH_MAX_WAIT_MS: &str = "FOUNDATIONX_KAFKAX_BATCH_MAX_WAIT_MS";
+
+/// 自动攒批允许的最大记录数上限（防止失控配置把单个 produce 请求放大到不可控）。
+pub const HARD_MAX_BATCH_RECORDS: usize = 100_000;
 
 /// Kafka 客户端配置。
 ///
@@ -80,6 +87,21 @@ pub struct KafkaConfig {
     /// 元数据与管理操作截止时间。
     #[serde(deserialize_with = "de_duration")]
     pub operation_timeout: Duration,
+    /// `publish` 自动攒批阈值：池内待提交记录达到该数即触发一次批量 produce；
+    /// `0`（默认）关闭攒批，`publish` 退化为逐条 produce。
+    ///
+    /// 攒批按 `(topic, partition)` 分组、组内保持入队顺序，等待不超过
+    /// [`batch_max_wait`](Self::batch_max_wait)；开启后吞吐接近
+    /// [`KafkaProducer::publish_batch`](crate::KafkaProducer::publish_batch)，
+    /// 但调用方仍可逐条调用 [`KafkaProducer::publish`](crate::KafkaProducer::publish)。
+    /// 注意攒批不改变 at-least-once 语义：超时返回的调用方无法撤回已入队记录，
+    /// 记录可能稍后仍被投递，重试方必须按记录级幂等处理。
+    pub batch_max_records: usize,
+    /// `publish` 自动攒批的最长等待时间：首条入队记录等待超过该时长后，
+    /// 由其调用方（或任一到达唤醒点的调用方）排空当前待提交记录提交。
+    /// 仅在 `batch_max_records > 0` 时生效。
+    #[serde(deserialize_with = "de_duration")]
+    pub batch_max_wait: Duration,
 }
 
 impl Default for KafkaConfig {
@@ -96,6 +118,8 @@ impl Default for KafkaConfig {
             delivery_timeout: Duration::from_secs(30),
             connect_timeout: Duration::from_secs(10),
             operation_timeout: Duration::from_secs(10),
+            batch_max_records: 0,
+            batch_max_wait: Duration::from_millis(10),
         }
     }
 }
@@ -113,6 +137,8 @@ impl fmt::Debug for KafkaConfig {
             .field("delivery_timeout", &self.delivery_timeout)
             .field("connect_timeout", &self.connect_timeout)
             .field("operation_timeout", &self.operation_timeout)
+            .field("batch_max_records", &self.batch_max_records)
+            .field("batch_max_wait", &self.batch_max_wait)
             .finish()
     }
 }
@@ -287,6 +313,38 @@ connect_timeout = 1500
 
         let unknown = "brokers = \"127.0.0.1:9092\"\nsink_id = \"x\"\n";
         assert!(KafkaConfig::from_toml(unknown).is_err());
+    }
+
+    #[test]
+    fn auto_batch_config_is_off_by_default_and_validated() {
+        let config = KafkaConfig::default();
+        assert_eq!(config.batch_max_records, 0);
+        assert_eq!(config.batch_max_wait, Duration::from_millis(10));
+
+        // 默认关闭：wait 为零也合法（不生效）。
+        KafkaConfig::builder()
+            .batch_max_records(0)
+            .batch_max_wait(Duration::ZERO)
+            .build()
+            .expect("关闭攒批时零等待合法");
+
+        KafkaConfig::builder()
+            .batch_max_records(256)
+            .batch_max_wait(Duration::from_millis(5))
+            .build()
+            .expect("合法攒批配置");
+
+        // 超上限 fail-closed。
+        assert!(KafkaConfig::builder()
+            .batch_max_records(HARD_MAX_BATCH_RECORDS + 1)
+            .build()
+            .is_err());
+        // 启用攒批但等待为零：会退化为每条立即排空，视为配置错误。
+        assert!(KafkaConfig::builder()
+            .batch_max_records(1)
+            .batch_max_wait(Duration::ZERO)
+            .build()
+            .is_err());
     }
 
     #[test]

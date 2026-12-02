@@ -72,6 +72,7 @@
 )]
 
 mod at_least_once;
+mod batcher;
 mod config;
 mod connection;
 mod consumer;

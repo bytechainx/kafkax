@@ -81,6 +81,20 @@ impl KafkaConfigBuilder {
         self
     }
 
+    /// 设置 `publish` 自动攒批阈值；`0` 关闭攒批（默认）。
+    #[must_use]
+    pub fn batch_max_records(mut self, max_records: usize) -> Self {
+        self.inner.batch_max_records = max_records;
+        self
+    }
+
+    /// 设置 `publish` 自动攒批最长等待时间。
+    #[must_use]
+    pub fn batch_max_wait(mut self, wait: Duration) -> Self {
+        self.inner.batch_max_wait = wait;
+        self
+    }
+
     /// 校验并产出配置。
     ///
     /// # Errors

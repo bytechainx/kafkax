@@ -73,6 +73,14 @@ impl KafkaConfig {
         if let Ok(value) = std::env::var(ENV_DELIVERY_TIMEOUT_MS) {
             self.delivery_timeout = parse_millis(&value, ENV_DELIVERY_TIMEOUT_MS)?;
         }
+        if let Ok(value) = std::env::var(ENV_BATCH_MAX_RECORDS) {
+            self.batch_max_records = value.trim().parse::<usize>().map_err(|error| {
+                KafkaError::Config(format!("{ENV_BATCH_MAX_RECORDS} 非法: {error}"))
+            })?;
+        }
+        if let Ok(value) = std::env::var(ENV_BATCH_MAX_WAIT_MS) {
+            self.batch_max_wait = parse_millis(&value, ENV_BATCH_MAX_WAIT_MS)?;
+        }
         Ok(())
     }
 }

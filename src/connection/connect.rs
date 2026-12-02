@@ -39,11 +39,13 @@ impl KafkaPool {
     /// 配置非法时返回 [`KafkaError::Config`]。
     pub fn new(config: KafkaConfig) -> KafkaResult<Self> {
         config.validate()?;
+        let batcher = (config.batch_max_records > 0).then(BatchState::new);
         Ok(Self {
             inner: Arc::new(PoolInner {
                 config,
                 client: None,
                 partition_clients: tokio::sync::Mutex::new(std::collections::HashMap::new()),
+                batcher,
                 published: AtomicU64::new(0),
                 publish_failed: AtomicU64::new(0),
                 publish_timeouts: AtomicU64::new(0),
@@ -85,11 +87,13 @@ impl KafkaPool {
             client_id = %config.client_id,
             "kafkax 连接已建立"
         );
+        let batcher = (config.batch_max_records > 0).then(BatchState::new);
         Ok(Self {
             inner: Arc::new(PoolInner {
                 config,
                 client: Some(client),
                 partition_clients: tokio::sync::Mutex::new(std::collections::HashMap::new()),
+                batcher,
                 published: AtomicU64::new(0),
                 publish_failed: AtomicU64::new(0),
                 publish_timeouts: AtomicU64::new(0),
