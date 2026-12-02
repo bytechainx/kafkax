@@ -16,6 +16,10 @@
   rustdoc 声明，重试须由调用方做记录级幂等。
 - `KafkaConsumer::recv_batch`：批量接收，首条消息等待 `timeout`，随后排空
   当前缓冲（不再等待）；超时返回空 `Vec` 而非 `Timeout` 错误，便于循环驱动。
+- `KafkaPool` 内部分区客户端缓存：`partition_client` 原先每次调用都做
+  metadata 查询，逐条/逐批 produce 会把每个请求放大成额外往返；现按
+  `(topic, partition)` 复用 `Arc<PartitionClient>`（池生命周期内有效，
+  leadership 变更由 rskafka 透明处理）。不改变公开 API。
 
 ### 修正
 

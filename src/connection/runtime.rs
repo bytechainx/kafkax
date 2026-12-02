@@ -73,21 +73,33 @@ impl KafkaPool {
     }
 
     /// 取得分区客户端（受 `operation_timeout` 与关闭信号约束）。
+    ///
+    /// 返回池内缓存的 `Arc<PartitionClient>`：`rskafka::Client::partition_client`
+    /// 每次调用都做 metadata 查询，不缓存会把每次 produce 放大成额外往返。
+    /// 缓存键为 `(topic, partition)`；`PartitionClient` 自身能透明处理
+    /// leadership 变更，池生命周期内复用安全。
     pub(crate) async fn partition_client(
         &self,
         topic: &str,
         partition: i32,
-    ) -> KafkaResult<rskafka::client::partition::PartitionClient> {
+    ) -> KafkaResult<Arc<PartitionClient>> {
         if topic.trim().is_empty() {
             return Err(KafkaError::Config("topic 不能为空".into()));
         }
         if partition < 0 {
             return Err(KafkaError::Config("partition 不能为负".into()));
         }
+        let key = (topic.to_string(), partition);
+        {
+            let cache = self.inner.partition_clients.lock().await;
+            if let Some(client) = cache.get(&key) {
+                return Ok(Arc::clone(client));
+            }
+        }
         let _operation = self.start_operation()?;
         let client = self.client()?;
         let mut shutdown = self.shutdown_receiver();
-        tokio::select! {
+        let created = tokio::select! {
             biased;
             () = wait_for_shutdown(&mut shutdown) => {
                 Err(KafkaError::Closed("partition_client 因连接池关闭而取消".into()))
@@ -102,7 +114,11 @@ impl KafkaPool {
                     Ok(Ok(client)) => Ok(client),
                 }
             }
-        }
+        }?;
+        let created = Arc::new(created);
+        let mut cache = self.inner.partition_clients.lock().await;
+        // 并发首建时后到者复用先到者的客户端，避免重复 metadata 查询。
+        Ok(Arc::clone(cache.entry(key).or_insert(created)))
     }
 
     /// produce 压缩方式（当前固定不压缩，与 broker 默认行为一致）。

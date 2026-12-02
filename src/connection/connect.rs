@@ -43,6 +43,7 @@ impl KafkaPool {
             inner: Arc::new(PoolInner {
                 config,
                 client: None,
+                partition_clients: tokio::sync::Mutex::new(std::collections::HashMap::new()),
                 published: AtomicU64::new(0),
                 publish_failed: AtomicU64::new(0),
                 publish_timeouts: AtomicU64::new(0),
@@ -88,6 +89,7 @@ impl KafkaPool {
             inner: Arc::new(PoolInner {
                 config,
                 client: Some(client),
+                partition_clients: tokio::sync::Mutex::new(std::collections::HashMap::new()),
                 published: AtomicU64::new(0),
                 publish_failed: AtomicU64::new(0),
                 publish_timeouts: AtomicU64::new(0),

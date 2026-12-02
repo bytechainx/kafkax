@@ -5,12 +5,13 @@
 //! [`crate::pool`]，使依赖方向保持单向：
 //! `pool` → `consumer` / `producer` → `connection`，三者之间无模块环（`MR-DEP-001`）。
 
+use std::collections::HashMap;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::Arc;
 use std::time::Duration;
 
-use rskafka::client::partition::{Compression, UnknownTopicHandling};
+use rskafka::client::partition::{Compression, PartitionClient, UnknownTopicHandling};
 use rskafka::client::{Client, ClientBuilder, Credentials, SaslConfig};
 
 use crate::config::KafkaConfig;
@@ -56,6 +57,11 @@ struct PoolInner {
     config: KafkaConfig,
     /// [`KafkaPool::new`] 只做校验，故此处可为 `None`；[`KafkaPool::connect`] 必定为 `Some`。
     client: Option<Client>,
+    /// `(topic, partition)` → 分区客户端缓存：`rskafka::Client::partition_client`
+    /// 每次调用都做 metadata 查询，逐条/逐批 produce 不缓存会把每个请求
+    /// 放大成一次额外的 metadata 往返。`PartitionClient` 自身持有到 leader
+    /// 的连接并能透明处理 leadership 变更，池生命周期内复用是安全的。
+    partition_clients: tokio::sync::Mutex<HashMap<(String, i32), Arc<PartitionClient>>>,
     published: AtomicU64,
     publish_failed: AtomicU64,
     publish_timeouts: AtomicU64,

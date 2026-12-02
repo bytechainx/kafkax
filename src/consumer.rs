@@ -4,13 +4,11 @@
 //! 用 [`ConsumerConfig::with_start_offset`] 指定起始位点（通常来自
 //! [`OffsetCommitStore::committed`](crate::OffsetCommitStore::committed)）。
 
-use std::sync::Arc;
 use std::time::Duration;
 
 use bytes::Bytes;
 use futures_util::StreamExt;
 use rskafka::client::consumer::{StartOffset, StreamConsumerBuilder};
-use rskafka::client::partition::PartitionClient;
 use tokio::sync::mpsc;
 
 use crate::connection::KafkaPool;
@@ -88,10 +86,9 @@ impl KafkaConsumer {
     /// 建立分区消费会话（仅供 [`KafkaPool::consumer`] 调用）。
     pub(crate) async fn connect(pool: KafkaPool, config: ConsumerConfig) -> KafkaResult<Self> {
         validate_consumer_config(&config)?;
-        let client: Arc<PartitionClient> = Arc::new(
-            pool.partition_client(&config.topic, config.partition)
-                .await?,
-        );
+        let client = pool
+            .partition_client(&config.topic, config.partition)
+            .await?;
         let start = config.resolve_start_offset();
         let mut stream = StreamConsumerBuilder::new(client, start).build();
         let (tx, rx) = mpsc::channel(CONSUMER_BUFFER_CAPACITY);
