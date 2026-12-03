@@ -52,6 +52,7 @@ impl KafkaPool {
                 publish_cancelled: AtomicU64::new(0),
                 topics_ensured: AtomicU64::new(0),
                 topics_deleted: AtomicU64::new(0),
+                records_deleted: AtomicU64::new(0),
                 lifecycle: Lifecycle::new(),
             }),
         })
@@ -100,6 +101,7 @@ impl KafkaPool {
                 publish_cancelled: AtomicU64::new(0),
                 topics_ensured: AtomicU64::new(0),
                 topics_deleted: AtomicU64::new(0),
+                records_deleted: AtomicU64::new(0),
                 lifecycle: Lifecycle::new(),
             }),
         })

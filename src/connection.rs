@@ -35,6 +35,8 @@ pub struct KafkaPoolStats {
     pub topics_ensured: u64,
     /// `delete_topic` 成功次数（含 missing 幂等成功）。
     pub topics_deleted: u64,
+    /// `delete_records` 成功次数。
+    pub records_deleted: u64,
     /// 连接池是否已关闭。
     pub closed: bool,
 }
@@ -71,6 +73,7 @@ struct PoolInner {
     publish_cancelled: AtomicU64,
     topics_ensured: AtomicU64,
     topics_deleted: AtomicU64,
+    records_deleted: AtomicU64,
     lifecycle: Lifecycle,
 }
 
@@ -85,6 +88,7 @@ impl std::fmt::Debug for PoolInner {
 
 mod connect;
 mod observe;
+mod records;
 mod runtime;
 mod topic;
 

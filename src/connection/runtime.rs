@@ -72,6 +72,11 @@ impl KafkaPool {
         self.inner.topics_deleted.fetch_add(1, Ordering::Relaxed);
     }
 
+    /// 记录一次分区记录删除成功。
+    pub(crate) fn record_records_deleted(&self) {
+        self.inner.records_deleted.fetch_add(1, Ordering::Relaxed);
+    }
+
     /// 取得分区客户端（受 `operation_timeout` 与关闭信号约束）。
     ///
     /// 返回池内缓存的 `Arc<PartitionClient>`：`rskafka::Client::partition_client`

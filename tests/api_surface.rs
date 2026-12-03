@@ -132,6 +132,14 @@ async fn default_exports_have_behavior_paths() {
     assert!(!health.ready);
     assert!(!pool.stats().closed);
     assert_eq!(pool.config().security_protocol(), "PLAINTEXT");
+    // delete_records 入参校验：非法参数在触网前即拒绝
+    for (topic, partition, offset) in [("", 0, 0), ("t", -1, 0), ("t", 0, -1)] {
+        let err = pool
+            .delete_records(topic, partition, offset)
+            .await
+            .expect_err("非法参数必须被拒绝");
+        assert!(matches!(err, KafkaError::Config(_)), "unexpected: {err}");
+    }
     pool.close(Duration::from_millis(200)).await.expect("关闭");
     assert!(pool.stats().closed);
 }

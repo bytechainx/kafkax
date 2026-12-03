@@ -90,6 +90,7 @@ impl KafkaPool {
             publish_cancelled: self.inner.publish_cancelled.load(Ordering::Relaxed),
             topics_ensured: self.inner.topics_ensured.load(Ordering::Relaxed),
             topics_deleted: self.inner.topics_deleted.load(Ordering::Relaxed),
+            records_deleted: self.inner.records_deleted.load(Ordering::Relaxed),
             closed: self.inner.lifecycle.is_closed(),
         }
     }
