@@ -144,6 +144,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "KafkaPool::new"),
     ("fn", "KafkaPool::consumer"),
     ("fn", "KafkaPool::producer"),
+    ("fn", "KafkaPool::delete_records"),
     ("fn", "KafkaPool::delete_topic"),
     ("fn", "KafkaPool::ensure_topic"),
     ("type", "KafkaPoolStats"),
@@ -152,6 +153,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("field", "KafkaPoolStats::publish_failed"),
     ("field", "KafkaPoolStats::publish_timeouts"),
     ("field", "KafkaPoolStats::published"),
+    ("field", "KafkaPoolStats::records_deleted"),
     ("field", "KafkaPoolStats::topics_deleted"),
     ("field", "KafkaPoolStats::topics_ensured"),
     ("type", "KafkaProducer"),
@@ -1264,6 +1266,7 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         publish_cancelled,
         topics_ensured,
         topics_deleted,
+        records_deleted,
         closed,
     } = stats;
     hit("field", "KafkaPoolStats::published");
@@ -1278,10 +1281,19 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     assert_eq!(topics_ensured, 2, "两次 ensure_topic（含 already-exists）");
     hit("field", "KafkaPoolStats::topics_deleted");
     assert_eq!(topics_deleted, 0, "尚未删除");
+    hit("field", "KafkaPoolStats::records_deleted");
+    assert_eq!(records_deleted, 0, "尚未删除记录");
     hit("field", "KafkaPoolStats::closed");
     assert!(!closed);
     hit("fn", "KafkaPool::is_closed");
     assert!(!pool.is_closed());
+
+    // —— delete_records：offset 0 以下无记录，调用仍应成功且计入统计 ——
+    hit("fn", "KafkaPool::delete_records");
+    pool.delete_records(&topic, 0, 0)
+        .await
+        .expect("delete_records 必须成功");
+    assert_eq!(pool.stats().records_deleted, 1, "删除记录须计入统计");
 
     // —— 清理：删 topic → 断言删除生效（metadata 不再列出）→ 幂等重复删除 ——
     hit("fn", "KafkaPool::delete_topic");

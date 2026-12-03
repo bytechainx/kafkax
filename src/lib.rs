@@ -39,7 +39,8 @@
 //! - 配置：[`KafkaConfig`] / [`KafkaConfigBuilder`] / [`KafkaConfig::from_env`] /
 //!   [`KafkaConfig::from_toml`] / [`KafkaConfig::security_protocol`]
 //! - 连接池：[`KafkaPool`]（`connect` / `new` / `producer` / `consumer` / `ping` /
-//!   `health` / `health_check` / `stats` / `ensure_topic` / `delete_topic` / `close`）
+//!   `health` / `health_check` / `stats` / `ensure_topic` / `delete_topic` /
+//!   `delete_records` / `close`）
 //! - 生产：[`KafkaProducer::publish`] 等待 broker 确认；[`PublishRecord`] / [`Delivery`]
 //! - 消费：[`KafkaConsumer`] / [`ConsumerConfig`]；[`KafkaMessage`]
 //! - 可靠语义：[`OffsetCommitStore`] / [`MemoryOffsetStore`] / [`FileOffsetStore`] /

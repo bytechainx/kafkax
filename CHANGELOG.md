@@ -29,6 +29,10 @@
   `batch_max_wait()`，环境变量 `FOUNDATIONX_KAFKAX_BATCH_MAX_RECORDS` /
   `FOUNDATIONX_KAFKAX_BATCH_MAX_WAIT_MS`；`batch_max_records` 上限
   `HARD_MAX_BATCH_RECORDS`（100_000），启用时 `batch_max_wait` 必须大于零。
+- `KafkaPool::delete_records(topic, partition, offset)`：删除指定分区中 offset
+  严格小于 `offset` 的记录（Kafka DeleteRecords 语义，抬升 low watermark，
+  offset 不复用），等价于 append log 的前缀截断；`KafkaPoolStats` 新增
+  `records_deleted` 计数。仅 Apache Kafka 支持，Redpanda 等兼容实现可能拒绝。
 
 ### 修正
 
