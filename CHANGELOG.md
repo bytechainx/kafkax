@@ -8,6 +8,28 @@
 
 ## [Unreleased]
 
+### 新增
+
+- `KafkaProducer::publish_batch`：批量生产，按 `(topic, partition)` 分组后每组
+  一次 produce 请求，返回与输入等长同序的 `Vec<Delivery>`；broker 必须逐记录
+  回 offset，数量不符判协议异常。部分提交语义（某组失败不回滚先前组）已在
+  rustdoc 声明，重试须由调用方做记录级幂等。
+- `KafkaConsumer::recv_batch`：批量接收，首条消息等待 `timeout`，随后排空
+  当前缓冲（不再等待）；超时返回空 `Vec` 而非 `Timeout` 错误，便于循环驱动。
+- `KafkaPool` 内部分区客户端缓存：`partition_client` 原先每次调用都做
+  metadata 查询，逐条/逐批 produce 会把每个请求放大成额外往返；现按
+  `(topic, partition)` 复用 `Arc<PartitionClient>`（池生命周期内有效，
+  leadership 变更由 rskafka 透明处理）。不改变公开 API。
+- `publish` 自动攒批（默认关闭，行为不变）：`KafkaConfig::batch_max_records`
+  > 0 时，逐条 `publish` 调用先把记录按 `(topic, partition)` 入队到池级
+  攒批状态，由达到记录数阈值或等待超过 `batch_max_wait` 的调用方统一
+  排空提交（组内一次 produce 请求）。每条记录仍独立返回 `Delivery`，
+  排队等待计入 `delivery_timeout`；超时调用方无法撤回已入队记录，
+  重试须按记录级幂等处理。配置面：builder `batch_max_records()` /
+  `batch_max_wait()`，环境变量 `FOUNDATIONX_KAFKAX_BATCH_MAX_RECORDS` /
+  `FOUNDATIONX_KAFKAX_BATCH_MAX_WAIT_MS`；`batch_max_records` 上限
+  `HARD_MAX_BATCH_RECORDS`（100_000），启用时 `batch_max_wait` 必须大于零。
+
 ### 修正
 
 - `deny.toml` 新增 `RUSTSEC-2026-0543`（chrono 停维护）书面例外：本仓直接依赖 +

@@ -64,6 +64,16 @@ impl KafkaConfig {
         if self.client_id.trim().is_empty() {
             return Err(KafkaError::Config("client_id 不能为空".into()));
         }
+        if self.batch_max_records > HARD_MAX_BATCH_RECORDS {
+            return Err(KafkaError::Config(format!(
+                "batch_max_records 不得超过 {HARD_MAX_BATCH_RECORDS}"
+            )));
+        }
+        if self.batch_max_records > 0 && self.batch_max_wait.is_zero() {
+            return Err(KafkaError::Config(
+                "启用自动攒批（batch_max_records > 0）时 batch_max_wait 必须大于零".into(),
+            ));
+        }
         Ok(())
     }
 }
