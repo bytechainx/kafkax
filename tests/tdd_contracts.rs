@@ -22,7 +22,6 @@
 //! // TDD-PROBE: AtLeastOnceConsumer | 变异：commit 写入 offset 而非 offset+1 | 红=at_least_once_commits_next_offset_and_rejects_bad_shape | 绿=at_least_once_commits_next_offset_and_rejects_bad_shape
 //! // TDD-PROBE: KafkaError::is_retryable | 变异：把 Timeout 移到不可重试臂（重试分类反转） | 红=is_retryable_classification_is_exhaustive | 绿=is_retryable_classification_is_exhaustive
 //! // TDD-PROBE: KafkaProducer::publish_batch | 变异：分别跳过空白 topic 或负分区的整批预校验 | 红=publish_batch_checks_shape_before_io | 绿=publish_batch_checks_shape_before_io
-//! // TDD-PROBE: KafkaConsumer::recv_batch | 变异：拒绝 max=1 | 红=recv_batch_accepts_one_and_rejects_zero | 绿=recv_batch_accepts_one_and_rejects_zero
 //! // TDD-PROBE: KafkaPool::delete_records | 变异：拒绝 offset=0 | 红=delete_records_checks_shape_before_io | 绿=delete_records_checks_shape_before_io
 //! // TDD-PROBE: KafkaConfigBuilder::batch_max_records | 变异：拒绝等于硬上限的记录数 | 红=auto_batch_accepts_inclusive_limit | 绿=auto_batch_accepts_inclusive_limit
 
@@ -39,7 +38,7 @@ use kafkax::{
     ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE, HARD_MAX_BATCH_RECORDS,
 };
 
-// 读写真连配置共用一把锁。只在同步读取或改写环境时持锁。
+// 在同步测试中串行读写配置环境变量。
 static ENV_LOCK: Mutex<()> = Mutex::new(());
 const ENV_KEYS: [&str; 12] = [
     ENV_BATCH_MAX_RECORDS,
@@ -73,7 +72,7 @@ impl Drop for EnvRestore {
 /// 入口 `KafkaConfig::from_env`：环境变量覆盖默认值，且凭据在 Debug 中脱敏。
 #[test]
 fn from_env_overlays_brokers_and_sasl() {
-    let _lock = ENV_LOCK.lock().unwrap();
+    let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
     let _restore = EnvRestore(ENV_KEYS.map(std::env::var_os));
     for key in ENV_KEYS {
         std::env::remove_var(key);
@@ -369,37 +368,6 @@ async fn publish_batch_checks_shape_before_io() {
         producer.publish_batch(Vec::new()).await,
         Err(KafkaError::Closed(_))
     ));
-}
-
-#[tokio::test]
-#[ignore = "需要真实 Kafka 建立公开消费会话"]
-async fn recv_batch_accepts_one_and_rejects_zero() {
-    use std::time::{SystemTime, UNIX_EPOCH};
-
-    let config = {
-        let _lock = ENV_LOCK.lock().unwrap();
-        KafkaConfig::from_env().expect("必须加载真连配置")
-    };
-    let pool = KafkaPool::connect(config).await.unwrap();
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .unwrap()
-        .as_nanos();
-    let topic = format!("kafkax_tdd_{}_{nanos}", std::process::id());
-    pool.ensure_topic(&topic, 1, 1).await.unwrap();
-    let results = async {
-        let mut consumer = pool.consumer(ConsumerConfig::assign(&topic, 0)).await?;
-        Ok::<_, KafkaError>((
-            consumer.recv_batch(0, Duration::ZERO).await,
-            consumer.recv_batch(1, Duration::from_millis(20)).await,
-        ))
-    }
-    .await;
-    pool.delete_topic(&topic).await.unwrap();
-    pool.close(Duration::from_secs(5)).await.unwrap();
-    let (zero, one) = results.unwrap();
-    assert!(matches!(zero, Err(KafkaError::Config(_))));
-    assert!(one.expect("max=1 必须接受，首条超时返回空批").is_empty());
 }
 
 #[tokio::test]

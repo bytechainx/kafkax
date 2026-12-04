@@ -19,7 +19,7 @@
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use bytes::Bytes;
-use kafkax::{ConsumerConfig, KafkaConfig, KafkaPool, PublishRecord};
+use kafkax::{ConsumerConfig, KafkaConfig, KafkaError, KafkaPool, PublishRecord};
 
 /// 进程内唯一的 topic 名：`kafkax_live_<pid>_<纳秒>`。
 fn unique_topic() -> String {
@@ -95,4 +95,26 @@ async fn live_kafka_roundtrip() {
         .await
         .expect("关闭必须成功");
     assert!(pool.is_closed(), "close 后必须处于关闭态");
+}
+
+#[tokio::test]
+#[ignore = "需要真实 Kafka 服务与 FOUNDATIONX_KAFKAX_* 环境变量"]
+async fn recv_batch_accepts_one_and_rejects_zero() {
+    let config = KafkaConfig::from_env().expect("FOUNDATIONX_KAFKAX_* 必须已注入");
+    let pool = KafkaPool::connect(config).await.unwrap();
+    let topic = unique_topic();
+    pool.ensure_topic(&topic, 1, 1).await.unwrap();
+    let results = async {
+        let mut consumer = pool.consumer(ConsumerConfig::assign(&topic, 0)).await?;
+        Ok::<_, KafkaError>((
+            consumer.recv_batch(0, Duration::ZERO).await,
+            consumer.recv_batch(1, Duration::from_millis(20)).await,
+        ))
+    }
+    .await;
+    pool.delete_topic(&topic).await.unwrap();
+    pool.close(Duration::from_secs(5)).await.unwrap();
+    let (zero, one) = results.unwrap();
+    assert!(matches!(zero, Err(KafkaError::Config(_))));
+    assert!(one.expect("max=1 必须接受，首条超时返回空批").is_empty());
 }

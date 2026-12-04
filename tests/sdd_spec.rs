@@ -296,7 +296,7 @@ async fn assert_batch_and_record_maintenance() {
     }
 }
 
-/// S-6：验收——离线即可覆盖配置三来源、纯函数、错误分类与公开 API 面。
+/// S-6：验收——离线即可覆盖三个独立配置入口、纯函数、错误分类与公开 API 面。
 #[test]
 fn assert_acceptance() {
     let config = KafkaConfig::builder()
