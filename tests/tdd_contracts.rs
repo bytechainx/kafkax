@@ -21,21 +21,28 @@
 //! // TDD-PROBE: KafkaProducer::publish | 变异：关闭后的 publish 不再返回 Closed | 红=publish_after_close_reports_closed | 绿=publish_after_close_reports_closed
 //! // TDD-PROBE: AtLeastOnceConsumer | 变异：commit 写入 offset 而非 offset+1 | 红=at_least_once_commits_next_offset_and_rejects_bad_shape | 绿=at_least_once_commits_next_offset_and_rejects_bad_shape
 //! // TDD-PROBE: KafkaError::is_retryable | 变异：把 Timeout 移到不可重试臂（重试分类反转） | 红=is_retryable_classification_is_exhaustive | 绿=is_retryable_classification_is_exhaustive
+//! // TDD-PROBE: KafkaProducer::publish_batch | 变异：分别跳过空白 topic 或负分区的整批预校验 | 红=publish_batch_checks_shape_before_io | 绿=publish_batch_checks_shape_before_io
+//! // TDD-PROBE: KafkaPool::delete_records | 变异：拒绝 offset=0 | 红=delete_records_checks_shape_before_io | 绿=delete_records_checks_shape_before_io
+//! // TDD-PROBE: KafkaConfigBuilder::batch_max_records | 变异：拒绝等于硬上限的记录数 | 红=auto_batch_accepts_inclusive_limit | 绿=auto_batch_accepts_inclusive_limit
 
-use std::sync::Arc;
+use std::ffi::OsString;
+use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
 use kafkax::{
     resolve_start_offset, AtLeastOnceConsumer, ConsumerConfig, KafkaConfig, KafkaError, KafkaPool,
-    MemoryOffsetStore, OffsetCommitStore, PublishRecord, ENV_BROKERS, ENV_CLIENT_ID,
-    ENV_CONNECT_TIMEOUT_MS, ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM,
-    ENV_SASL_PASSWORD, ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE,
+    MemoryOffsetStore, OffsetCommitStore, PublishRecord, ENV_BATCH_MAX_RECORDS,
+    ENV_BATCH_MAX_WAIT_MS, ENV_BROKERS, ENV_CLIENT_ID, ENV_CONNECT_TIMEOUT_MS,
+    ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM, ENV_SASL_PASSWORD,
+    ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE, HARD_MAX_BATCH_RECORDS,
 };
 
-/// 本文件内会读写的全部环境变量键；集中管理便于用例收尾清理
-/// （清理全量键，避免外部已注入的 `FOUNDATIONX_KAFKAX_*` 污染断言）。
-const ENV_KEYS: [&str; 10] = [
+// 在同步测试中串行读写配置环境变量。
+static ENV_LOCK: Mutex<()> = Mutex::new(());
+const ENV_KEYS: [&str; 12] = [
+    ENV_BATCH_MAX_RECORDS,
+    ENV_BATCH_MAX_WAIT_MS,
     ENV_BROKERS,
     ENV_CLIENT_ID,
     ENV_SASL_MECHANISM,
@@ -48,16 +55,28 @@ const ENV_KEYS: [&str; 10] = [
     ENV_DELIVERY_TIMEOUT_MS,
 ];
 
-fn clear_env() {
-    for key in ENV_KEYS {
-        std::env::remove_var(key);
+// 断言失败时也恢复启动前的环境，避免其它用例读到测试值。
+struct EnvRestore([Option<OsString>; ENV_KEYS.len()]);
+
+impl Drop for EnvRestore {
+    fn drop(&mut self) {
+        for (key, value) in ENV_KEYS.into_iter().zip(&self.0) {
+            match value {
+                Some(value) => std::env::set_var(key, value),
+                None => std::env::remove_var(key),
+            }
+        }
     }
 }
 
 /// 入口 `KafkaConfig::from_env`：环境变量覆盖默认值，且凭据在 Debug 中脱敏。
 #[test]
 fn from_env_overlays_brokers_and_sasl() {
-    clear_env();
+    let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let _restore = EnvRestore(ENV_KEYS.map(std::env::var_os));
+    for key in ENV_KEYS {
+        std::env::remove_var(key);
+    }
     std::env::set_var(ENV_BROKERS, "127.0.0.1:9092");
     std::env::set_var(ENV_CLIENT_ID, "kafkax-tdd");
     std::env::set_var(ENV_SASL_MECHANISM, "PLAIN");
@@ -66,7 +85,6 @@ fn from_env_overlays_brokers_and_sasl() {
     std::env::set_var(ENV_TLS, "false");
 
     let config = KafkaConfig::from_env().expect("合法环境变量必须可加载");
-    clear_env();
 
     assert_eq!(config.brokers, "127.0.0.1:9092");
     assert_eq!(config.client_id, "kafkax-tdd");
@@ -324,4 +342,67 @@ fn is_retryable_classification_is_exhaustive() {
     for error in permanent {
         assert!(!error.is_retryable(), "{} 不应重试", error.kind());
     }
+}
+
+#[tokio::test]
+async fn publish_batch_checks_shape_before_io() {
+    let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
+    let producer = pool.producer();
+    assert!(producer.publish_batch(Vec::new()).await.unwrap().is_empty());
+    // 两个非法分组均排在合法分组之后，绕过预校验就会先尝试 I/O。
+    for (topic, partition) in [("\u{3000}", 0), ("z-orders", -1)] {
+        let records = vec![
+            PublishRecord::payload("orders", 0, Bytes::new()),
+            PublishRecord::payload(topic, partition, Bytes::new()),
+        ];
+        assert!(
+            matches!(
+                producer.publish_batch(records).await,
+                Err(KafkaError::Config(_))
+            ),
+            "批校验必须先于 I/O（topic={topic:?}，partition={partition}）"
+        );
+    }
+    pool.close(Duration::from_secs(1)).await.unwrap();
+    assert!(matches!(
+        producer.publish_batch(Vec::new()).await,
+        Err(KafkaError::Closed(_))
+    ));
+}
+
+#[tokio::test]
+async fn delete_records_checks_shape_before_io() {
+    let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
+    for (topic, partition, offset) in [(" ", 0, 0), ("orders", -1, 0), ("orders", 0, -1)] {
+        assert!(matches!(
+            pool.delete_records(topic, partition, offset).await,
+            Err(KafkaError::Config(_))
+        ));
+    }
+    assert!(matches!(
+        pool.delete_records("orders", 0, 0).await,
+        Err(KafkaError::Connection(_))
+    ));
+    assert_eq!(pool.stats().records_deleted, 0);
+}
+
+#[test]
+fn auto_batch_accepts_inclusive_limit() {
+    let build = |count, wait| {
+        KafkaConfig::builder()
+            .batch_max_records(count)
+            .batch_max_wait(wait)
+            .build()
+    };
+    let positive = Duration::from_millis(1);
+    assert!(build(0, Duration::ZERO).is_ok());
+    assert!(build(HARD_MAX_BATCH_RECORDS, positive).is_ok());
+    assert!(matches!(
+        build(HARD_MAX_BATCH_RECORDS + 1, positive),
+        Err(KafkaError::Config(_))
+    ));
+    assert!(matches!(
+        build(1, Duration::ZERO),
+        Err(KafkaError::Config(_))
+    ));
 }
