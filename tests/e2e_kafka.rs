@@ -36,9 +36,10 @@ use kafkax::{
     AtLeastOnceConsumer, ConsumerConfig, Delivery, FileOffsetStore, KafkaConfig,
     KafkaConfigBuilder, KafkaConsumer, KafkaError, KafkaHealth, KafkaMessage, KafkaPool,
     KafkaPoolStats, KafkaProducer, KafkaResult, MemoryOffsetStore, OffsetCommitStore,
-    PublishRecord, DEFAULT_BROKERS, DEFAULT_SASL_MECHANISM, ENV_BROKERS, ENV_CLIENT_ID,
-    ENV_CONNECT_TIMEOUT_MS, ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM,
-    ENV_SASL_PASSWORD, ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE,
+    PublishRecord, DEFAULT_BROKERS, DEFAULT_SASL_MECHANISM, ENV_BATCH_MAX_RECORDS,
+    ENV_BATCH_MAX_WAIT_MS, ENV_BROKERS, ENV_CLIENT_ID, ENV_CONNECT_TIMEOUT_MS,
+    ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM, ENV_SASL_PASSWORD,
+    ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE, HARD_MAX_BATCH_RECORDS,
 };
 use rskafka::client::consumer::StartOffset;
 
@@ -88,6 +89,8 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "FileOffsetStore::new"),
     ("fn", "FileOffsetStore::path"),
     ("type", "KafkaConfig"),
+    ("field", "KafkaConfig::batch_max_records"),
+    ("field", "KafkaConfig::batch_max_wait"),
     ("field", "KafkaConfig::brokers"),
     ("field", "KafkaConfig::client_id"),
     ("field", "KafkaConfig::connect_timeout"),
@@ -102,6 +105,8 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "KafkaConfig::from_toml"),
     ("fn", "KafkaConfig::validate"),
     ("type", "KafkaConfigBuilder"),
+    ("fn", "KafkaConfigBuilder::batch_max_records"),
+    ("fn", "KafkaConfigBuilder::batch_max_wait"),
     ("fn", "KafkaConfigBuilder::brokers"),
     ("fn", "KafkaConfigBuilder::build"),
     ("fn", "KafkaConfigBuilder::client_id"),
@@ -115,6 +120,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "KafkaConfigBuilder::tls_ca_file"),
     ("type", "KafkaConsumer"),
     ("fn", "KafkaConsumer::recv"),
+    ("fn", "KafkaConsumer::recv_batch"),
     ("fn", "KafkaConsumer::recv_timeout"),
     ("type", "KafkaHealth"),
     ("field", "KafkaHealth::detail"),
@@ -157,6 +163,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("field", "KafkaPoolStats::topics_deleted"),
     ("field", "KafkaPoolStats::topics_ensured"),
     ("type", "KafkaProducer"),
+    ("fn", "KafkaProducer::publish_batch"),
     ("fn", "KafkaProducer::publish"),
     ("fn", "KafkaProducer::publish_to_partition"),
     ("fn", "KafkaProducer::publish_with_key"),
@@ -175,6 +182,9 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "PublishRecord::with_key"),
     ("const", "DEFAULT_BROKERS"),
     ("const", "DEFAULT_SASL_MECHANISM"),
+    ("const", "ENV_BATCH_MAX_RECORDS"),
+    ("const", "ENV_BATCH_MAX_WAIT_MS"),
+    ("const", "HARD_MAX_BATCH_RECORDS"),
     ("const", "ENV_BROKERS"),
     ("const", "ENV_CLIENT_ID"),
     ("const", "ENV_CONNECT_TIMEOUT_MS"),
@@ -238,7 +248,8 @@ fn assert_manifest_wellformed() {
         );
         assert!(seen.insert((kind, id)), "清单重复条目：{kind} {id}");
     }
-    assert!(!E2E_MANIFEST.is_empty(), "清单不得为空");
+    // Rust 1.88 会对常量切片直接调用 is_empty 报 const_is_empty，复用已校验的集合。
+    assert!(!seen.is_empty(), "清单不得为空");
 }
 
 /// 收尾断言：声明集合与执行集合必须**双向相等**。
@@ -288,7 +299,17 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
 /// 作为**独立校验基准**写死，再断言每个 `ENV_*` 都以它开头且两两互异。
 fn phase_constants() {
     const PREFIX: &str = "FOUNDATIONX_KAFKAX_";
-    let env_consts: [(&'static str, &str, &str); 10] = [
+    let env_consts = [
+        (
+            "ENV_BATCH_MAX_RECORDS",
+            ENV_BATCH_MAX_RECORDS,
+            "FOUNDATIONX_KAFKAX_BATCH_MAX_RECORDS",
+        ),
+        (
+            "ENV_BATCH_MAX_WAIT_MS",
+            ENV_BATCH_MAX_WAIT_MS,
+            "FOUNDATIONX_KAFKAX_BATCH_MAX_WAIT_MS",
+        ),
         ("ENV_BROKERS", ENV_BROKERS, "FOUNDATIONX_KAFKAX_BROKERS"),
         (
             "ENV_CLIENT_ID",
@@ -342,7 +363,8 @@ fn phase_constants() {
         assert_eq!(value, expected, "{id} 的取值不得漂移");
         assert!(seen.insert(value), "{id} 与其它常量重复：{value}");
     }
-    assert_eq!(seen.len(), 10, "10 个 ENV_* 必须两两互异");
+    hit("const", "HARD_MAX_BATCH_RECORDS");
+    assert_eq!(HARD_MAX_BATCH_RECORDS, 100_000);
 
     hit("const", "DEFAULT_BROKERS");
     assert_eq!(DEFAULT_BROKERS, "127.0.0.1:9092");
@@ -751,7 +773,7 @@ fn phase_config_plane() -> KafkaConfig {
     env_config.validate().expect("env 配置必须合法");
 
     // KafkaConfig 含两个**私有**字段（sasl_username / sasl_password），故外部穷尽解构
-    // 必须带 `..`；8 个公开字段全部被命名。新增公开字段由核对器的公开面 diff 兜底。
+    // 必须带 `..`；10 个公开字段全部被命名。新增公开字段由核对器的公开面 diff 兜底。
     let KafkaConfig {
         brokers,
         client_id,
@@ -803,7 +825,7 @@ connect_timeout = 1500
         "from_toml 必须拒绝未知字段（fail-closed）"
     );
 
-    // —— KafkaConfigBuilder：11 个公开方法 ——
+    // —— KafkaConfigBuilder：13 个公开方法 ——
     hit("type", "KafkaConfigBuilder");
     hit("fn", "KafkaConfigBuilder::new");
     let defaults = KafkaConfigBuilder::new().build().expect("默认值必须合法");
@@ -820,10 +842,14 @@ connect_timeout = 1500
         .delivery_timeout(Duration::from_secs(7))
         .connect_timeout(Duration::from_secs(3))
         .operation_timeout(Duration::from_secs(4))
+        .batch_max_records(8)
+        .batch_max_wait(Duration::from_millis(15))
         .build()
         .expect("构建器产出的配置必须合法（CA 路径存在性不参与校验）");
     hit("fn", "KafkaConfig::builder");
     for method in [
+        "KafkaConfigBuilder::batch_max_records",
+        "KafkaConfigBuilder::batch_max_wait",
         "KafkaConfigBuilder::brokers",
         "KafkaConfigBuilder::client_id",
         "KafkaConfigBuilder::sasl_plain",
@@ -836,6 +862,10 @@ connect_timeout = 1500
     ] {
         hit("fn", method);
     }
+    hit("field", "KafkaConfig::batch_max_records");
+    assert_eq!(built.batch_max_records, 8);
+    hit("field", "KafkaConfig::batch_max_wait");
+    assert_eq!(built.batch_max_wait, Duration::from_millis(15));
     assert_eq!(built.client_id, "e2e");
     assert_eq!(built.delivery_timeout, Duration::from_secs(7));
     assert_eq!(built.connect_timeout, Duration::from_secs(3));
@@ -971,10 +1001,10 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     // —— 唯一 topic：幂等建 → 数据面 → 删 → 断言删除生效 ——
     let topic = unique_name("kafkax_e2e");
     hit("fn", "KafkaPool::ensure_topic");
-    pool.ensure_topic(&topic, 1, 1)
+    pool.ensure_topic(&topic, 2, 1)
         .await
         .expect("幂等建主题必须成功");
-    pool.ensure_topic(&topic, 1, 1)
+    pool.ensure_topic(&topic, 2, 1)
         .await
         .expect("重复建主题必须幂等成功（already-exists 分支）");
 
@@ -1294,6 +1324,61 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         .await
         .expect("delete_records 必须成功");
     assert_eq!(pool.stats().records_deleted, 1, "删除记录须计入统计");
+
+    // 交错分区输入须按原始顺序返回确认，分区内须保持写入顺序。
+    let inputs = [(0, b"batch-a"), (1, b"batch-b"), (0, b"batch-c")];
+    let confirmed = producer
+        .publish_batch(
+            inputs
+                .iter()
+                .map(|(partition, payload)| {
+                    PublishRecord::payload(&topic, *partition, Bytes::from_static(*payload))
+                })
+                .collect(),
+        )
+        .await
+        .expect("批量发布必须成功");
+    hit("fn", "KafkaProducer::publish_batch");
+    assert_eq!(confirmed.len(), inputs.len());
+    assert_eq!(
+        confirmed
+            .iter()
+            .map(|delivery| delivery.partition)
+            .collect::<Vec<_>>(),
+        [0, 1, 0]
+    );
+    assert_eq!(confirmed[2].offset, confirmed[0].offset + 1);
+
+    for indices in [&[0, 2][..], &[1][..]] {
+        let start = confirmed[indices[0]];
+        let mut consumer = pool
+            .consumer(
+                ConsumerConfig::assign(&topic, start.partition).with_start_offset(start.offset),
+            )
+            .await
+            .expect("批读消费者必须建立成功");
+        let mut received = Vec::new();
+        while received.len() < indices.len() {
+            let max = indices.len() - received.len();
+            let batch = consumer
+                .recv_batch(max, Duration::from_secs(10))
+                .await
+                .expect("批读必须成功");
+            hit("fn", "KafkaConsumer::recv_batch");
+            assert!(!batch.is_empty() && batch.len() <= max);
+            received.extend(batch);
+        }
+        for (message, &index) in received.iter().zip(indices) {
+            assert_eq!(message.partition, confirmed[index].partition);
+            assert_eq!(message.offset, confirmed[index].offset);
+            assert_eq!(message.payload.as_deref(), Some(inputs[index].1.as_slice()));
+        }
+        assert!(consumer
+            .recv_batch(1, Duration::from_millis(20))
+            .await
+            .expect("空尾批必须成功")
+            .is_empty());
+    }
 
     // —— 清理：删 topic → 断言删除生效（metadata 不再列出）→ 幂等重复删除 ——
     hit("fn", "KafkaPool::delete_topic");

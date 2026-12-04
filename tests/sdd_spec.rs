@@ -10,7 +10,8 @@
 //! // SPEC-MAP: S-2 | 2. 字段治理 | assert_config_governance
 //! // SPEC-MAP: S-3 | 3. 安全约定（`validate()` fail-closed） | assert_security_fail_closed
 //! // SPEC-MAP: S-4 | 4. 失败与并发 | assert_failure_and_concurrency
-//! // SPEC-MAP: S-5 | 5. 验收 | assert_acceptance
+//! // SPEC-MAP: S-5 | 5. 批量读写与记录维护 | assert_batch_and_record_maintenance
+//! // SPEC-MAP: S-6 | 6. 验收 | assert_acceptance
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -19,12 +20,15 @@ use bytes::Bytes;
 use kafkax::{
     encode_bus_id, parse_bus_id, partition_for_key, AtLeastOnceConsumer, ConsumerConfig, Delivery,
     FileOffsetStore, KafkaConfig, KafkaError, KafkaMessage, KafkaPool, MemoryOffsetStore,
-    OffsetCommitStore, PublishRecord, ENV_BROKERS, ENV_CLIENT_ID, ENV_CONNECT_TIMEOUT_MS,
-    ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM, ENV_SASL_PASSWORD,
-    ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE,
+    OffsetCommitStore, PublishRecord, ENV_BATCH_MAX_RECORDS, ENV_BATCH_MAX_WAIT_MS, ENV_BROKERS,
+    ENV_CLIENT_ID, ENV_CONNECT_TIMEOUT_MS, ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS,
+    ENV_SASL_MECHANISM, ENV_SASL_PASSWORD, ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE,
+    HARD_MAX_BATCH_RECORDS,
 };
 
-const ENV_KEYS: [&str; 10] = [
+const ENV_KEYS: [&str; 12] = [
+    ENV_BATCH_MAX_RECORDS,
+    ENV_BATCH_MAX_WAIT_MS,
     ENV_BROKERS,
     ENV_CLIENT_ID,
     ENV_SASL_MECHANISM,
@@ -76,6 +80,8 @@ fn assert_positioning() {
 #[test]
 fn assert_config_governance() {
     for name in [
+        ENV_BATCH_MAX_RECORDS,
+        ENV_BATCH_MAX_WAIT_MS,
         ENV_BROKERS,
         ENV_CLIENT_ID,
         ENV_SASL_MECHANISM,
@@ -104,13 +110,23 @@ fn assert_config_governance() {
     );
     assert!(KafkaConfig::from_toml("brokers = \"127.0.0.1:9092\"\nsink_id = \"x\"\n").is_err());
 
-    // 优先级：环境变量覆盖默认值，builder 再覆盖两者。
+    assert_eq!(from_toml.batch_max_records, 0);
+    assert_eq!(from_toml.batch_max_wait, Duration::from_millis(10));
+    let batched = KafkaConfig::from_toml("batch_max_records = 8\nbatch_max_wait = 15\n").unwrap();
+    assert_eq!(batched.batch_max_records, 8);
+    assert_eq!(batched.batch_max_wait, Duration::from_millis(15));
+
+    // 环境变量与 builder 分别覆盖各自的默认值。
     // 先清全量键：残缺 live 注入（如 SASL 开着但 password 空）不得打红离线 SDD。
     clear_env();
     std::env::set_var(ENV_CLIENT_ID, "kafkax-sdd-env");
+    std::env::set_var(ENV_BATCH_MAX_RECORDS, " 9 ");
+    std::env::set_var(ENV_BATCH_MAX_WAIT_MS, " 16 ");
     let from_env = KafkaConfig::from_env().expect("合法环境变量");
     clear_env();
     assert_eq!(from_env.client_id, "kafkax-sdd-env");
+    assert_eq!(from_env.batch_max_records, 9);
+    assert_eq!(from_env.batch_max_wait, Duration::from_millis(16));
 
     let from_builder = KafkaConfig::builder()
         .brokers("127.0.0.1:9092")
@@ -249,7 +265,38 @@ async fn assert_failure_and_concurrency() {
     ));
 }
 
-/// S-5：验收——离线即可覆盖配置三来源、纯函数、错误分类与公开 API 面。
+/// S-5：空写批、入参拒绝、关闭与自动攒批配置边界。
+#[tokio::test]
+async fn assert_batch_and_record_maintenance() {
+    let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
+    let producer = pool.producer();
+    assert!(producer.publish_batch(Vec::new()).await.unwrap().is_empty());
+    assert!(matches!(
+        pool.delete_records("orders", 0, -1).await,
+        Err(KafkaError::Config(_))
+    ));
+    assert_eq!(pool.stats().records_deleted, 0);
+    pool.close(Duration::from_secs(1)).await.unwrap();
+    assert!(matches!(
+        pool.delete_records("orders", 0, 0).await,
+        Err(KafkaError::Closed(_))
+    ));
+    assert!(matches!(
+        producer.publish_batch(Vec::new()).await,
+        Err(KafkaError::Closed(_))
+    ));
+    for (count, wait) in [(HARD_MAX_BATCH_RECORDS + 1, 10), (1, 0)] {
+        assert!(matches!(
+            KafkaConfig::builder()
+                .batch_max_records(count)
+                .batch_max_wait(Duration::from_millis(wait))
+                .build(),
+            Err(KafkaError::Config(_))
+        ));
+    }
+}
+
+/// S-6：验收——离线即可覆盖配置三来源、纯函数、错误分类与公开 API 面。
 #[test]
 fn assert_acceptance() {
     let config = KafkaConfig::builder()

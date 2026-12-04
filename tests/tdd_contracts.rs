@@ -21,6 +21,10 @@
 //! // TDD-PROBE: KafkaProducer::publish | 变异：关闭后的 publish 不再返回 Closed | 红=publish_after_close_reports_closed | 绿=publish_after_close_reports_closed
 //! // TDD-PROBE: AtLeastOnceConsumer | 变异：commit 写入 offset 而非 offset+1 | 红=at_least_once_commits_next_offset_and_rejects_bad_shape | 绿=at_least_once_commits_next_offset_and_rejects_bad_shape
 //! // TDD-PROBE: KafkaError::is_retryable | 变异：把 Timeout 移到不可重试臂（重试分类反转） | 红=is_retryable_classification_is_exhaustive | 绿=is_retryable_classification_is_exhaustive
+//! // TDD-PROBE: KafkaProducer::publish_batch | 变异：只校验第一条记录 | 红=publish_batch_checks_shape_before_io | 绿=publish_batch_checks_shape_before_io
+//! // TDD-PROBE: KafkaConsumer::recv_batch | 变异：拒绝 max=1 | 红=recv_batch_accepts_one_and_rejects_zero | 绿=recv_batch_accepts_one_and_rejects_zero
+//! // TDD-PROBE: KafkaPool::delete_records | 变异：拒绝 offset=0 | 红=delete_records_checks_shape_before_io | 绿=delete_records_checks_shape_before_io
+//! // TDD-PROBE: KafkaConfig::validate（自动攒批） | 变异：拒绝等于硬上限的记录数 | 红=auto_batch_accepts_inclusive_limit | 绿=auto_batch_accepts_inclusive_limit
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -30,7 +34,7 @@ use kafkax::{
     resolve_start_offset, AtLeastOnceConsumer, ConsumerConfig, KafkaConfig, KafkaError, KafkaPool,
     MemoryOffsetStore, OffsetCommitStore, PublishRecord, ENV_BROKERS, ENV_CLIENT_ID,
     ENV_CONNECT_TIMEOUT_MS, ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM,
-    ENV_SASL_PASSWORD, ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE,
+    ENV_SASL_PASSWORD, ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE, HARD_MAX_BATCH_RECORDS,
 };
 
 /// 本文件内会读写的全部环境变量键；集中管理便于用例收尾清理
@@ -324,4 +328,91 @@ fn is_retryable_classification_is_exhaustive() {
     for error in permanent {
         assert!(!error.is_retryable(), "{} 不应重试", error.kind());
     }
+}
+
+#[tokio::test]
+async fn publish_batch_checks_shape_before_io() {
+    let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
+    let producer = pool.producer();
+    assert!(producer.publish_batch(Vec::new()).await.unwrap().is_empty());
+    for (topic, partition) in [(" ", 0), ("z-orders", -1)] {
+        let records = vec![
+            PublishRecord::payload("orders", 0, Bytes::new()),
+            PublishRecord::payload(topic, partition, Bytes::new()),
+        ];
+        assert!(matches!(
+            producer.publish_batch(records).await,
+            Err(KafkaError::Config(_))
+        ));
+    }
+    assert_eq!(pool.stats().published, 0);
+    pool.close(Duration::from_secs(1)).await.unwrap();
+    assert!(matches!(
+        producer.publish_batch(Vec::new()).await,
+        Err(KafkaError::Closed(_))
+    ));
+}
+
+#[tokio::test]
+#[ignore = "需要真实 Kafka 建立公开消费会话"]
+async fn recv_batch_accepts_one_and_rejects_zero() {
+    use std::time::{SystemTime, UNIX_EPOCH};
+
+    let pool = KafkaPool::connect_from_env().await.unwrap();
+    let nanos = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let topic = format!("kafkax_tdd_{}_{nanos}", std::process::id());
+    pool.ensure_topic(&topic, 1, 1).await.unwrap();
+    let results = async {
+        let mut consumer = pool.consumer(ConsumerConfig::assign(&topic, 0)).await?;
+        Ok::<_, KafkaError>((
+            consumer.recv_batch(0, Duration::ZERO).await,
+            consumer.recv_batch(1, Duration::from_millis(20)).await,
+        ))
+    }
+    .await;
+    pool.delete_topic(&topic).await.unwrap();
+    pool.close(Duration::from_secs(5)).await.unwrap();
+    let (zero, one) = results.unwrap();
+    assert!(matches!(zero, Err(KafkaError::Config(_))));
+    assert!(one.expect("max=1 必须接受，首条超时返回空批").is_empty());
+}
+
+#[tokio::test]
+async fn delete_records_checks_shape_before_io() {
+    let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
+    for (topic, partition, offset) in [(" ", 0, 0), ("orders", -1, 0), ("orders", 0, -1)] {
+        assert!(matches!(
+            pool.delete_records(topic, partition, offset).await,
+            Err(KafkaError::Config(_))
+        ));
+    }
+    assert!(matches!(
+        pool.delete_records("orders", 0, 0).await,
+        Err(KafkaError::Connection(_))
+    ));
+    assert_eq!(pool.stats().records_deleted, 0);
+}
+
+#[test]
+fn auto_batch_accepts_inclusive_limit() {
+    let build = |count, wait| {
+        KafkaConfig::builder()
+            .batch_max_records(count)
+            .batch_max_wait(wait)
+            .build()
+    };
+    let positive = Duration::from_millis(1);
+    assert!(build(0, Duration::ZERO).is_ok());
+    assert!(build(HARD_MAX_BATCH_RECORDS, positive).is_ok());
+    assert!(matches!(
+        build(HARD_MAX_BATCH_RECORDS + 1, positive),
+        Err(KafkaError::Config(_))
+    ));
+    assert!(matches!(
+        build(1, Duration::ZERO),
+        Err(KafkaError::Config(_))
+    ));
 }
