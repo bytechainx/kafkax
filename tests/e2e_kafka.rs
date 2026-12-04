@@ -163,8 +163,8 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("field", "KafkaPoolStats::topics_deleted"),
     ("field", "KafkaPoolStats::topics_ensured"),
     ("type", "KafkaProducer"),
-    ("fn", "KafkaProducer::publish_batch"),
     ("fn", "KafkaProducer::publish"),
+    ("fn", "KafkaProducer::publish_batch"),
     ("fn", "KafkaProducer::publish_to_partition"),
     ("fn", "KafkaProducer::publish_with_key"),
     ("type", "MemoryOffsetStore"),
@@ -184,7 +184,6 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("const", "DEFAULT_SASL_MECHANISM"),
     ("const", "ENV_BATCH_MAX_RECORDS"),
     ("const", "ENV_BATCH_MAX_WAIT_MS"),
-    ("const", "HARD_MAX_BATCH_RECORDS"),
     ("const", "ENV_BROKERS"),
     ("const", "ENV_CLIENT_ID"),
     ("const", "ENV_CONNECT_TIMEOUT_MS"),
@@ -195,6 +194,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("const", "ENV_SASL_USERNAME"),
     ("const", "ENV_TLS"),
     ("const", "ENV_TLS_CA_FILE"),
+    ("const", "HARD_MAX_BATCH_RECORDS"),
     ("type", "OffsetCommitStore"),
     ("fn", "OffsetCommitStore::commit"),
     ("fn", "OffsetCommitStore::committed"),
@@ -293,13 +293,13 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
     dir
 }
 
-/// 阶段 1：12 个公开常量逐条取值断言。
+/// 阶段 1：公开常量逐条取值断言。
 ///
-/// kafkax 没有 `ENV_PREFIX` 常量（只有 10 个具体的 `ENV_*`），故这里把前缀字面量
+/// kafkax 没有 `ENV_PREFIX` 常量（只有 12 个具体的 `ENV_*`），故这里把前缀字面量
 /// 作为**独立校验基准**写死，再断言每个 `ENV_*` 都以它开头且两两互异。
 fn phase_constants() {
     const PREFIX: &str = "FOUNDATIONX_KAFKAX_";
-    let env_consts = [
+    let env_consts: [(&str, &str, &str); 12] = [
         (
             "ENV_BATCH_MAX_RECORDS",
             ENV_BATCH_MAX_RECORDS,
@@ -363,6 +363,7 @@ fn phase_constants() {
         assert_eq!(value, expected, "{id} 的取值不得漂移");
         assert!(seen.insert(value), "{id} 与其它常量重复：{value}");
     }
+    assert_eq!(seen.len(), 12, "12 个 ENV_* 必须两两互异");
     hit("const", "HARD_MAX_BATCH_RECORDS");
     assert_eq!(HARD_MAX_BATCH_RECORDS, 100_000);
 
@@ -783,6 +784,8 @@ fn phase_config_plane() -> KafkaConfig {
         delivery_timeout,
         connect_timeout,
         operation_timeout,
+        batch_max_records,
+        batch_max_wait,
         ..
     } = env_config.clone();
     hit("field", "KafkaConfig::brokers");
@@ -801,6 +804,16 @@ fn phase_config_plane() -> KafkaConfig {
     assert!(!connect_timeout.is_zero());
     hit("field", "KafkaConfig::operation_timeout");
     assert!(!operation_timeout.is_zero());
+
+    hit("field", "KafkaConfig::batch_max_records");
+    let expected_records = std::env::var(ENV_BATCH_MAX_RECORDS)
+        .map_or(0, |value| value.trim().parse().expect("攒批记录数须为整数"));
+    assert_eq!(batch_max_records, expected_records);
+    hit("field", "KafkaConfig::batch_max_wait");
+    let expected_wait_ms = std::env::var(ENV_BATCH_MAX_WAIT_MS).map_or(10, |value| {
+        value.trim().parse().expect("攒批等待须为整数毫秒")
+    });
+    assert_eq!(batch_max_wait, Duration::from_millis(expected_wait_ms));
 
     // —— from_toml：合法 / 拒绝凭据 / 拒绝未知字段 ——
     let toml_text = r#"
