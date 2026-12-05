@@ -1,7 +1,6 @@
 //! Kafka 消息、生产记录与稳定 broker location 编码。
 
 use std::collections::BTreeMap;
-use std::hash::{Hash, Hasher};
 
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
@@ -38,17 +37,24 @@ pub fn parse_bus_id(id: &str) -> Option<(&str, i32, i64)> {
 
 /// 应用层稳定分区路由：相同 key 在固定 `partitions` 下映射到同一分区。
 ///
-/// 使用 `std::collections::hash_map::DefaultHasher`（固定键 SipHash，**非**随机化），
-/// 因此同一进程与同一构建之间结果稳定；这是本库的显式路由辅助，不是 broker 侧的
-/// sticky partitioner / murmur2 协议保证。`partitions <= 1` 时返回 `0`。
+/// 使用 64 位 FNV-1a（`offset = 0xcbf29ce484222325`，`prime = 0x100000001b3`）
+/// 对原始 `key` 字节哈希并取模：`fnv1a_64(key) % partitions`。
+/// 相比 `DefaultHasher`（Rust 官方不保证跨版本稳定），本实现保证跨进程、跨平台、
+/// 跨 Rust 工具链版本完全确定；这是本库的显式路由辅助，不是 broker 侧的
+/// sticky partitioner / murmur2 协议保证。`partitions <= 1`（含 `0` 与负数）时返回 `0`。
 #[must_use]
 pub fn partition_for_key(key: &[u8], partitions: i32) -> i32 {
     if partitions <= 1 {
         return 0;
     }
-    let mut hasher = std::collections::hash_map::DefaultHasher::new();
-    key.hash(&mut hasher);
-    (hasher.finish() % partitions as u64) as i32
+    const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    const FNV_PRIME: u64 = 0x0100_0000_01b3;
+    let mut hash = FNV_OFFSET_BASIS;
+    for &byte in key {
+        hash ^= u64::from(byte);
+        hash = hash.wrapping_mul(FNV_PRIME);
+    }
+    (hash % partitions as u64) as i32
 }
 
 /// 生产侧交付回执。
@@ -186,6 +192,44 @@ mod tests {
         for key in [b"a".as_slice(), b"orders-1", b"long-key-value"] {
             let partition = partition_for_key(key, 5);
             assert!((0..5).contains(&partition), "越界: {partition}");
+        }
+    }
+
+    #[test]
+    fn partition_for_key_matches_fnv1a_golden_vectors() {
+        // 标准 FNV-1a 64-bit 向量（offset=0xcbf29ce484222325, prime=0x100000001b3）：
+        // - ""       -> 0xcbf2_9ce4_8422_2325
+        // - "a"      -> 0xaf63_dc4c_8601_ec8c
+        // - "foobar" -> 0x8594_4171_f739_67e8
+        let cases: &[(&[u8], u64)] = &[
+            (b"", 0xcbf2_9ce4_8422_2325),
+            (b"a", 0xaf63_dc4c_8601_ec8c),
+            (b"foobar", 0x8594_4171_f739_67e8),
+        ];
+        for &(key, expected_hash) in cases {
+            for partitions in [2, 4, 7, 16, 31] {
+                let expected = (expected_hash % partitions as u64) as i32;
+                assert_eq!(
+                    partition_for_key(key, partitions),
+                    expected,
+                    "key={key:?} partitions={partitions}"
+                );
+                assert_eq!(
+                    partition_for_key(key, partitions),
+                    expected,
+                    "重复调用必须稳定"
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn partition_for_key_handles_zero_and_non_positive_partitions() {
+        for key in [b"".as_slice(), b"a", b"foobar", b"orders-1"] {
+            assert_eq!(partition_for_key(key, 0), 0);
+            assert_eq!(partition_for_key(key, 1), 0);
+            assert_eq!(partition_for_key(key, -1), 0);
+            assert_eq!(partition_for_key(key, i32::MIN), 0);
         }
     }
 

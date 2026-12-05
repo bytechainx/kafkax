@@ -1,3 +1,5 @@
+// Clippy 检查规格用例时，类型查询需要超过默认的 128 层。
+#![recursion_limit = "256"]
 #![allow(
     clippy::unwrap_used,
     clippy::expect_used,
