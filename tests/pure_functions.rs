@@ -31,10 +31,10 @@ fn partition_for_key_is_stable_and_in_range() {
     assert_eq!(partition_for_key(b"any", 0), 0);
     assert_eq!(partition_for_key(b"any", -3), 0);
 
-    // 与源实现一致的锚点值（DefaultHasher = 固定键 SipHash-1-3，非 RandomState）
-    assert_eq!(partition_for_key(b"orders-42", 8), 0);
-    assert_eq!(partition_for_key(b"user-7", 8), 3);
-    assert_eq!(partition_for_key(b"a/b", 3), 2);
+    // 与源实现一致的锚点值（FNV-1a 64-bit，跨进程/跨版本稳定）
+    assert_eq!(partition_for_key(b"orders-42", 8), 5);
+    assert_eq!(partition_for_key(b"user-7", 8), 6);
+    assert_eq!(partition_for_key(b"a/b", 3), 0);
 
     // 不同 key 不应全部塌缩到同一分区（否则等于没有路由）
     let distinct: std::collections::HashSet<i32> = (0..64)
