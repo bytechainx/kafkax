@@ -10,6 +10,7 @@
 
 ### 新增
 
+- `KafkaPool::partition_watermarks(topic, partition)` 返回 `PartitionWatermarks`。调用方可从 `earliest` 开始读取，将 `latest` 保存为本次读取的排他上界。
 - `KafkaProducer::publish_batch`：批量生产，按 `(topic, partition)` 分组后每组
   一次 produce 请求，返回与输入等长同序的 `Vec<Delivery>`；broker 必须逐记录
   回 offset，数量不符判协议异常。部分提交语义（某组失败不回滚先前组）已在

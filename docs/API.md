@@ -6,6 +6,7 @@
 
 - 配置：`KafkaConfig` / `KafkaConfigBuilder` / `KafkaConfig::from_env` / `KafkaConfig::from_toml` / `KafkaConfig::security_protocol`
 - 连接池：`KafkaPool`（`connect` / `connect_from_env` / `new`（`new` 不建网）/ `producer` / `consumer` / `ping` / `health` / `health_check` / `stats` / `ensure_topic` / `delete_topic` / `delete_records` / `close`），附 `KafkaHealth` / `KafkaPoolStats`
+- `KafkaPool::partition_watermarks(topic, partition)` 返回 `PartitionWatermarks`。`earliest` 是当前低水位，`latest` 是末尾 offset，可作为有界读取的排他上界。
 - 生产：`KafkaProducer::publish`（等待 broker 确认，受投递超时与关闭信号约束，支持 key / headers）；`KafkaProducer::publish_batch`（按 `(topic, partition)` 分组的批量 produce，返回与输入同序的 `Vec<Delivery>`，部分提交语义见 rustdoc）；`PublishRecord` / `Delivery`
 - 自动攒批：`KafkaConfig::batch_max_records` > 0 时逐条 `publish` 自动按 `(topic, partition)` 攒批（阈值或 `batch_max_wait` 触发排空），吞吐接近 `publish_batch` 而调用方仍逐条调用；默认 `0` 关闭。注意排队等待计入 `delivery_timeout`，超时记录可能稍后仍被投递（at-least-once）
 - 消费：`KafkaConsumer` / `ConsumerConfig`（`assign` + `with_start_offset`，显式分区 + 起始 offset，不依赖 group coordinator）；`KafkaMessage`；`recv_batch`（首条等 `timeout` + 排空缓冲的批量接收，超时返回空 `Vec`）

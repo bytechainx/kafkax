@@ -14,7 +14,7 @@ use kafkax::{
     encode_bus_id, map_kafka_error, parse_bus_id, partition_for_key, resolve_start_offset,
     AtLeastOnceConsumer, ConsumerConfig, Delivery, FileOffsetStore, KafkaConfig, KafkaError,
     KafkaHealth, KafkaMessage, KafkaPool, KafkaPoolStats, KafkaProducer, KafkaResult,
-    MemoryOffsetStore, OffsetCommitStore, PublishRecord,
+    MemoryOffsetStore, OffsetCommitStore, PartitionWatermarks, PublishRecord,
 };
 
 fn assert_send<T: Send>() {}
@@ -46,6 +46,17 @@ fn public_types_are_send_and_sync() {
     assert_send::<FileOffsetStore>();
     assert_sync::<FileOffsetStore>();
     assert_error::<KafkaError>();
+}
+
+#[test]
+fn partition_watermarks_expose_offset_bounds() {
+    fn check_traits<T: std::fmt::Debug + Copy + Eq>(_: T) {}
+    let bounds = PartitionWatermarks {
+        earliest: 2,
+        latest: 5,
+    };
+    check_traits(bounds);
+    assert_eq!(bounds.earliest..bounds.latest, 2..5);
 }
 
 #[test]
