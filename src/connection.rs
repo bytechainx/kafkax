@@ -92,6 +92,8 @@ mod records;
 mod runtime;
 mod topic;
 
+pub use records::PartitionWatermarks;
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -147,6 +149,22 @@ mod tests {
             pool.health().await.expect_err("已关闭时 health 报错"),
             KafkaError::Closed(_)
         ));
+    }
+
+    #[test]
+    fn partition_watermarks_reject_invalid_broker_offsets() {
+        for (earliest, latest) in [(-1, 0), (-2, -1), (0, -1), (3, 2)] {
+            assert!(matches!(
+                PartitionWatermarks::from_offsets(earliest, latest),
+                Err(KafkaError::Backend(_))
+            ));
+        }
+        for (earliest, latest) in [(0, 0), (7, 7), (7, 12)] {
+            assert_eq!(
+                PartitionWatermarks::from_offsets(earliest, latest).expect("水位合法"),
+                PartitionWatermarks { earliest, latest }
+            );
+        }
     }
 
     #[test]

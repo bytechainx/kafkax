@@ -83,6 +83,16 @@ async fn unconnected_pool_rejects_every_io_operation() {
         Err(KafkaError::Connection(_))
     ));
 
+    assert!(matches!(
+        pool.partition_watermarks("orders", 0).await,
+        Err(KafkaError::Connection(_))
+    ));
+    for (topic, partition) in [("", 0), (" \t", 0), ("orders", -1)] {
+        assert!(matches!(
+            pool.partition_watermarks(topic, partition).await,
+            Err(KafkaError::Config(_))
+        ));
+    }
     let producer = pool.producer();
     assert!(matches!(
         producer
@@ -137,6 +147,10 @@ async fn closed_pool_rejects_new_operations() {
     assert!(pool.stats().closed);
 
     assert!(matches!(pool.ping().await, Err(KafkaError::Closed(_))));
+    assert!(matches!(
+        pool.partition_watermarks("orders", 0).await,
+        Err(KafkaError::Closed(_))
+    ));
     assert!(matches!(
         pool.health_check().await,
         Err(KafkaError::Closed(_))

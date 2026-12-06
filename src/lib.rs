@@ -40,7 +40,8 @@
 //!   [`KafkaConfig::from_toml`] / [`KafkaConfig::security_protocol`]
 //! - 连接池：[`KafkaPool`]（`connect` / `new` / `producer` / `consumer` / `ping` /
 //!   `health` / `health_check` / `stats` / `ensure_topic` / `delete_topic` /
-//!   `delete_records` / `close`）
+//!   `delete_records` / `close`）。[`KafkaPool::partition_watermarks`] 返回分区的
+//!   [`PartitionWatermarks`]，可用 `latest` 限定本次读取的范围。
 //! - 生产：[`KafkaProducer::publish`] 等待 broker 确认；[`PublishRecord`] / [`Delivery`]
 //! - 消费：[`KafkaConsumer`] / [`ConsumerConfig`]；[`KafkaMessage`]
 //! - 可靠语义：[`OffsetCommitStore`] / [`MemoryOffsetStore`] / [`FileOffsetStore`] /
@@ -92,6 +93,7 @@ pub use config::{
     ENV_CONNECT_TIMEOUT_MS, ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM,
     ENV_SASL_PASSWORD, ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE, HARD_MAX_BATCH_RECORDS,
 };
+pub use connection::PartitionWatermarks;
 pub use consumer::{ConsumerConfig, KafkaConsumer};
 pub use error::{KafkaError, KafkaResult};
 pub use error_map::map_kafka_error;

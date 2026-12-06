@@ -36,10 +36,10 @@ use kafkax::{
     AtLeastOnceConsumer, ConsumerConfig, Delivery, FileOffsetStore, KafkaConfig,
     KafkaConfigBuilder, KafkaConsumer, KafkaError, KafkaHealth, KafkaMessage, KafkaPool,
     KafkaPoolStats, KafkaProducer, KafkaResult, MemoryOffsetStore, OffsetCommitStore,
-    PublishRecord, DEFAULT_BROKERS, DEFAULT_SASL_MECHANISM, ENV_BATCH_MAX_RECORDS,
-    ENV_BATCH_MAX_WAIT_MS, ENV_BROKERS, ENV_CLIENT_ID, ENV_CONNECT_TIMEOUT_MS,
-    ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM, ENV_SASL_PASSWORD,
-    ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE, HARD_MAX_BATCH_RECORDS,
+    PartitionWatermarks, PublishRecord, DEFAULT_BROKERS, DEFAULT_SASL_MECHANISM,
+    ENV_BATCH_MAX_RECORDS, ENV_BATCH_MAX_WAIT_MS, ENV_BROKERS, ENV_CLIENT_ID,
+    ENV_CONNECT_TIMEOUT_MS, ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM,
+    ENV_SASL_PASSWORD, ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE, HARD_MAX_BATCH_RECORDS,
 };
 use rskafka::client::consumer::StartOffset;
 
@@ -150,6 +150,7 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "KafkaPool::new"),
     ("fn", "KafkaPool::consumer"),
     ("fn", "KafkaPool::producer"),
+    ("fn", "KafkaPool::partition_watermarks"),
     ("fn", "KafkaPool::delete_records"),
     ("fn", "KafkaPool::delete_topic"),
     ("fn", "KafkaPool::ensure_topic"),
@@ -171,6 +172,9 @@ const E2E_MANIFEST: &[(&str, &str)] = &[
     ("fn", "MemoryOffsetStore::new"),
     ("fn", "MemoryOffsetStore::put_next"),
     ("fn", "MemoryOffsetStore::shared"),
+    ("type", "PartitionWatermarks"),
+    ("field", "PartitionWatermarks::earliest"),
+    ("field", "PartitionWatermarks::latest"),
     ("type", "PublishRecord"),
     ("field", "PublishRecord::headers"),
     ("field", "PublishRecord::key"),
@@ -1021,6 +1025,16 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         .await
         .expect("重复建主题必须幂等成功（already-exists 分支）");
 
+    let PartitionWatermarks { earliest, latest } = pool
+        .partition_watermarks(&topic, 0)
+        .await
+        .expect("读取新建分区的水位");
+    hit("fn", "KafkaPool::partition_watermarks");
+    hit("type", "PartitionWatermarks");
+    hit("field", "PartitionWatermarks::earliest");
+    hit("field", "PartitionWatermarks::latest");
+    assert_eq!((earliest, latest), (0, 0));
+
     // 生产：3 条记录覆盖 publish / publish_to_partition / publish_with_key。
     hit("type", "KafkaProducer");
     let producer: KafkaProducer = pool.producer();
@@ -1059,6 +1073,11 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     // 单分区顺序写：offset 必须逐一递增。
     assert_eq!(delivery_b.offset, delivery_a.offset + 1);
     assert_eq!(delivery_c.offset, delivery_a.offset + 2);
+    let written = pool
+        .partition_watermarks(&topic, 0)
+        .await
+        .expect("读取写入后的水位");
+    assert_eq!((written.earliest, written.latest), (0, 3));
 
     let Delivery {
         partition: delivery_partition,
@@ -1337,6 +1356,14 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         .await
         .expect("delete_records 必须成功");
     assert_eq!(pool.stats().records_deleted, 1, "删除记录须计入统计");
+    pool.delete_records(&topic, 0, 2)
+        .await
+        .expect("截断前两条记录");
+    let truncated = pool
+        .partition_watermarks(&topic, 0)
+        .await
+        .expect("读取截断后的水位");
+    assert_eq!((truncated.earliest, truncated.latest), (2, 3));
 
     // 交错分区输入须按原始顺序返回确认，分区内须保持写入顺序。
     let inputs = [(0, b"batch-a"), (1, b"batch-b"), (0, b"batch-c")];
