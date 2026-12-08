@@ -5,6 +5,55 @@ use std::collections::BTreeMap;
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
 
+/// 携带完整纳秒时间戳字符串的 Kafka record header 名称。
+pub const HEADER_RECORD_TIMESTAMP_NS: &str = "x-record-timestamp-ns";
+
+/// 1 毫秒对应的纳秒数。
+const NANOS_PER_MILLI: i64 = 1_000_000;
+
+/// Kafka 生产记录的自有纳秒时间载体（相对 Unix epoch 的有符号纳秒数）。
+///
+/// Kafka 协议层 record `timestamp` 为毫秒整数；本类型用于在适配器内部以纳秒粒度
+/// 表达时间并显式转换为精确毫秒或向下取整毫秒（含负 epoch 欧几里得下取整）。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RecordTimestampNs(i64);
+
+impl RecordTimestampNs {
+    /// 以相对 Unix epoch 的纳秒数构造时间载体（支持负 epoch）。
+    #[must_use]
+    pub const fn new(nanos: i64) -> Self {
+        Self(nanos)
+    }
+
+    /// 返回原始 Unix 纳秒值。
+    #[must_use]
+    pub const fn as_nanos(self) -> i64 {
+        self.0
+    }
+
+    /// 若纳秒值恰好对齐整毫秒（无亚毫秒余数），返回精确毫秒；否则返回 `None`。
+    #[must_use]
+    pub const fn to_millis_exact(self) -> Option<i64> {
+        if self.0 % NANOS_PER_MILLI == 0 {
+            Some(self.0 / NANOS_PER_MILLI)
+        } else {
+            None
+        }
+    }
+
+    /// 向下取整为 Unix 毫秒（使用欧几里得除法，保证负 epoch 同样向负无穷取整）。
+    #[must_use]
+    pub const fn to_millis_floor(self) -> i64 {
+        self.0.div_euclid(NANOS_PER_MILLI)
+    }
+
+    /// 转换为写入 Kafka wire `Record::timestamp` 的毫秒对齐 `DateTime<Utc>`。
+    #[must_use]
+    pub(crate) fn to_wire_datetime(self) -> Option<DateTime<Utc>> {
+        DateTime::<Utc>::from_timestamp_millis(self.to_millis_floor())
+    }
+}
+
 /// 编码 broker location：`topic/partition/offset`。
 ///
 /// # Examples
@@ -66,7 +115,7 @@ pub struct Delivery {
     pub offset: i64,
 }
 
-/// 生产侧记录（topic / 分区 / 载荷 / key / headers）。
+/// 生产侧记录（topic / 分区 / 载荷 / key / headers / 可选时间戳）。
 ///
 /// 经 [`KafkaProducer::publish`](crate::KafkaProducer::publish) 发往 broker。
 #[derive(Debug, Clone)]
@@ -81,6 +130,8 @@ pub struct PublishRecord {
     pub key: Option<Bytes>,
     /// 可选 headers（顺序无关；wire 上为 map）。
     pub headers: BTreeMap<String, Bytes>,
+    /// 可选显式记录时间戳；为 `None` 时由 producer 在发送时回退至 `Utc::now()`。
+    pub timestamp: Option<RecordTimestampNs>,
 }
 
 impl PublishRecord {
@@ -93,6 +144,7 @@ impl PublishRecord {
             payload,
             key: None,
             headers: BTreeMap::new(),
+            timestamp: None,
         }
     }
 
@@ -108,6 +160,37 @@ impl PublishRecord {
     pub fn header(mut self, name: impl Into<String>, value: Bytes) -> Self {
         self.headers.insert(name.into(), value);
         self
+    }
+
+    /// 显式设置记录时间戳（将毫秒写入 Kafka record `timestamp`，不额外写 header）。
+    #[must_use]
+    pub fn with_timestamp(mut self, timestamp: RecordTimestampNs) -> Self {
+        self.timestamp = Some(timestamp);
+        self
+    }
+
+    /// 显式设置记录时间戳，并按需在 headers 中附带 [`HEADER_RECORD_TIMESTAMP_NS`]
+    /// 完整纳秒字符串。
+    #[must_use]
+    pub fn with_timestamp_ns(
+        mut self,
+        timestamp: RecordTimestampNs,
+        include_ns_header: bool,
+    ) -> Self {
+        self.timestamp = Some(timestamp);
+        if include_ns_header {
+            self.headers.insert(
+                HEADER_RECORD_TIMESTAMP_NS.to_string(),
+                Bytes::from(timestamp.as_nanos().to_string()),
+            );
+        }
+        self
+    }
+
+    /// 显式设置记录时间戳，并在 headers 中附带 [`HEADER_RECORD_TIMESTAMP_NS`] 完整纳秒字符串。
+    #[must_use]
+    pub fn with_timestamp_and_ns_header(self, timestamp: RecordTimestampNs) -> Self {
+        self.with_timestamp_ns(timestamp, true)
     }
 }
 
@@ -144,6 +227,14 @@ impl KafkaMessage {
     #[must_use]
     pub fn header(&self, name: &str) -> Option<&Bytes> {
         self.headers.get(name)
+    }
+
+    /// 从 [`HEADER_RECORD_TIMESTAMP_NS`] header 解析完整纳秒时间戳；缺失或非法返回 `None`。
+    #[must_use]
+    pub fn header_timestamp_ns(&self) -> Option<RecordTimestampNs> {
+        let raw = self.headers.get(HEADER_RECORD_TIMESTAMP_NS)?;
+        let text = std::str::from_utf8(raw).ok()?;
+        text.parse::<i64>().ok().map(RecordTimestampNs::new)
     }
 
     /// 载荷字节；tombstone（[`payload`](Self::payload) 为 `None`）时返回**空切片**。
@@ -297,5 +388,93 @@ mod tests {
             Some(&b"v"[..])
         );
         assert!(message.header("missing").is_none());
+    }
+
+    #[test]
+    fn record_timestamp_ns_exact_and_floor_millis_handle_negative_epochs() {
+        assert_eq!(RecordTimestampNs::new(0).as_nanos(), 0);
+        assert_eq!(RecordTimestampNs::new(0).to_millis_exact(), Some(0));
+        assert_eq!(RecordTimestampNs::new(0).to_millis_floor(), 0);
+
+        // 正时间戳：整毫秒与亚毫秒
+        assert_eq!(RecordTimestampNs::new(1_000_000).to_millis_exact(), Some(1));
+        assert_eq!(RecordTimestampNs::new(1_000_000).to_millis_floor(), 1);
+        assert_eq!(RecordTimestampNs::new(999_999).to_millis_exact(), None);
+        assert_eq!(RecordTimestampNs::new(999_999).to_millis_floor(), 0);
+        assert_eq!(RecordTimestampNs::new(1_500_000).to_millis_exact(), None);
+        assert_eq!(RecordTimestampNs::new(1_500_000).to_millis_floor(), 1);
+
+        // 负 epoch：向负无穷取整而非向零截断
+        assert_eq!(RecordTimestampNs::new(-1).to_millis_exact(), None);
+        assert_eq!(RecordTimestampNs::new(-1).to_millis_floor(), -1);
+        assert_eq!(RecordTimestampNs::new(-999_999).to_millis_exact(), None);
+        assert_eq!(RecordTimestampNs::new(-999_999).to_millis_floor(), -1);
+        assert_eq!(
+            RecordTimestampNs::new(-1_000_000).to_millis_exact(),
+            Some(-1)
+        );
+        assert_eq!(RecordTimestampNs::new(-1_000_000).to_millis_floor(), -1);
+        assert_eq!(RecordTimestampNs::new(-1_000_001).to_millis_exact(), None);
+        assert_eq!(RecordTimestampNs::new(-1_000_001).to_millis_floor(), -2);
+        assert_eq!(RecordTimestampNs::new(-1_500_000).to_millis_exact(), None);
+        assert_eq!(RecordTimestampNs::new(-1_500_000).to_millis_floor(), -2);
+
+        // 极值不溢出
+        assert_eq!(RecordTimestampNs::new(i64::MIN).to_millis_exact(), None);
+        assert_eq!(
+            RecordTimestampNs::new(i64::MIN).to_millis_floor(),
+            -9_223_372_036_855
+        );
+        assert_eq!(RecordTimestampNs::new(i64::MAX).to_millis_exact(), None);
+        assert_eq!(
+            RecordTimestampNs::new(i64::MAX).to_millis_floor(),
+            9_223_372_036_854
+        );
+
+        assert!(RecordTimestampNs::new(-1) < RecordTimestampNs::new(0));
+        assert!(RecordTimestampNs::new(0) < RecordTimestampNs::new(1));
+    }
+
+    #[test]
+    fn publish_record_timestamp_builders_preserve_headers() {
+        let ts = RecordTimestampNs::new(-1_700_000_000_123_456);
+        let without_header = PublishRecord::payload("t", 0, Bytes::from_static(b"p"))
+            .header("trace-id", Bytes::from_static(b"abc"))
+            .with_timestamp(ts);
+        assert_eq!(without_header.timestamp, Some(ts));
+        assert!(!without_header
+            .headers
+            .contains_key(HEADER_RECORD_TIMESTAMP_NS));
+        assert_eq!(
+            without_header.headers.get("trace-id").map(Bytes::as_ref),
+            Some(&b"abc"[..])
+        );
+
+        let with_header = PublishRecord::payload("t", 0, Bytes::from_static(b"p"))
+            .header("trace-id", Bytes::from_static(b"abc"))
+            .with_timestamp_and_ns_header(ts);
+        assert_eq!(with_header.timestamp, Some(ts));
+        assert_eq!(
+            with_header.headers.get("trace-id").map(Bytes::as_ref),
+            Some(&b"abc"[..])
+        );
+        assert_eq!(
+            with_header
+                .headers
+                .get(HEADER_RECORD_TIMESTAMP_NS)
+                .map(Bytes::as_ref),
+            Some(b"-1700000000123456".as_slice())
+        );
+
+        let msg = KafkaMessage {
+            topic: "t".into(),
+            partition: 0,
+            offset: 0,
+            payload: Some(Bytes::from_static(b"p")),
+            key: None,
+            headers: with_header.headers,
+            timestamp: ts.to_wire_datetime(),
+        };
+        assert_eq!(msg.header_timestamp_ns(), Some(ts));
     }
 }

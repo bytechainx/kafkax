@@ -561,7 +561,9 @@ async fn phase_value_types() {
         payload,
         key,
         headers,
+        timestamp,
     } = record;
+    assert!(timestamp.is_none());
     hit("field", "PublishRecord::topic");
     assert_eq!(topic, "e2e-topic");
     hit("field", "PublishRecord::partition");

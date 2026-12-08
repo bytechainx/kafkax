@@ -5,7 +5,7 @@ use std::future::Future;
 use std::time::{Duration, Instant};
 
 use bytes::Bytes;
-use chrono::Utc;
+use chrono::{DateTime, Utc};
 use rskafka::record::Record;
 use tokio::sync::{oneshot, watch};
 
@@ -14,7 +14,7 @@ use crate::connection::KafkaPool;
 use crate::error::{KafkaError, KafkaResult};
 use crate::error_map::map_kafka_error;
 use crate::lifecycle::wait_for_shutdown;
-use crate::message::{Delivery, PublishRecord};
+use crate::message::{Delivery, PublishRecord, RecordTimestampNs};
 
 /// 可克隆的 producer 句柄（共享底层连接池）。
 #[derive(Clone, Debug)]
@@ -132,16 +132,7 @@ impl KafkaProducer {
             .start_operation()
             .map_err(|error| record_if_closed(&self.pool, error))?;
         let shutdown = self.pool.shutdown_receiver();
-        let wire = Record {
-            key: record.key.as_ref().map(|key| key.to_vec()),
-            value: Some(record.payload.to_vec()),
-            headers: record
-                .headers
-                .iter()
-                .map(|(name, value)| (name.clone(), value.to_vec()))
-                .collect::<BTreeMap<_, _>>(),
-            timestamp: Utc::now(),
-        };
+        let wire = build_wire_record(&record, Utc::now())?;
         let delivery_timeout = self.pool.config().delivery_timeout;
         let outcome = limited_produce_await(shutdown, delivery_timeout, || async {
             client.produce(vec![wire], KafkaPool::compression()).await
@@ -258,23 +249,21 @@ impl KafkaProducer {
                     continue;
                 }
             };
-            let timestamp = Utc::now();
-            let wires = pending
+            let fallback_timestamp = Utc::now();
+            let wires = match pending
                 .iter()
-                .map(|entry| {
-                    let record = &entry.record;
-                    Record {
-                        key: record.key.as_ref().map(|key| key.to_vec()),
-                        value: Some(record.payload.to_vec()),
-                        headers: record
-                            .headers
-                            .iter()
-                            .map(|(name, value)| (name.clone(), value.to_vec()))
-                            .collect::<BTreeMap<_, _>>(),
-                        timestamp,
+                .map(|entry| build_wire_record(&entry.record, fallback_timestamp))
+                .collect::<KafkaResult<Vec<_>>>()
+            {
+                Ok(wires) => wires,
+                Err(error) => {
+                    for _ in 0..count {
+                        self.pool.record_publish_err();
                     }
-                })
-                .collect::<Vec<_>>();
+                    fail_pending(pending, error);
+                    continue;
+                }
+            };
             let shutdown = self.pool.shutdown_receiver();
             let outcome = limited_produce_await(shutdown, delivery_timeout, || async {
                 client.produce(wires, KafkaPool::compression()).await
@@ -394,20 +383,8 @@ impl KafkaProducer {
                 .map_err(|error| record_if_closed(&self.pool, error))?;
             let wires = indices
                 .iter()
-                .map(|&index| {
-                    let record = &records[index];
-                    Record {
-                        key: record.key.as_ref().map(|key| key.to_vec()),
-                        value: Some(record.payload.to_vec()),
-                        headers: record
-                            .headers
-                            .iter()
-                            .map(|(name, value)| (name.clone(), value.to_vec()))
-                            .collect::<BTreeMap<_, _>>(),
-                        timestamp,
-                    }
-                })
-                .collect::<Vec<_>>();
+                .map(|&index| build_wire_record(&records[index], timestamp))
+                .collect::<KafkaResult<Vec<_>>>()?;
             let count = wires.len();
             let shutdown = self.pool.shutdown_receiver();
             let outcome = limited_produce_await(shutdown, delivery_timeout, || async {
@@ -492,6 +469,54 @@ impl KafkaProducer {
         self.publish(PublishRecord::payload(topic, partition, payload).with_key(key))
             .await
     }
+
+    /// 携带显式 [`RecordTimestampNs`] 发布记录并等待 broker 确认。
+    ///
+    /// 将精确毫秒（`timestamp.to_millis_floor()`，整毫秒时等价 `to_millis_exact()`）写入
+    /// Kafka record `timestamp`；当 `include_ns_header` 为 `true` 时，同时在 headers 中
+    /// 附带 [`HEADER_RECORD_TIMESTAMP_NS`](crate::HEADER_RECORD_TIMESTAMP_NS) 完整纳秒字符串。
+    ///
+    /// # Errors
+    ///
+    /// 与 [`KafkaProducer::publish`] 相同。
+    pub async fn publish_with_timestamp(
+        &self,
+        record: PublishRecord,
+        timestamp: RecordTimestampNs,
+        include_ns_header: bool,
+    ) -> KafkaResult<Delivery> {
+        self.publish(record.with_timestamp_ns(timestamp, include_ns_header))
+            .await
+    }
+}
+
+/// 将 [`PublishRecord`] 组装为底层 `rskafka::record::Record`。
+///
+/// 当记录携带显式 [`RecordTimestampNs`] 时，将其毫秒值写入 wire `timestamp`；
+/// 否则使用 `fallback_timestamp`（保持旧接口向后兼容）。
+pub(crate) fn build_wire_record(
+    record: &PublishRecord,
+    fallback_timestamp: DateTime<Utc>,
+) -> KafkaResult<Record> {
+    let timestamp = match record.timestamp {
+        Some(ts) => ts.to_wire_datetime().ok_or_else(|| {
+            KafkaError::Config(format!(
+                "record timestamp 超出 chrono DateTime 表示范围: {} ns",
+                ts.as_nanos()
+            ))
+        })?,
+        None => fallback_timestamp,
+    };
+    Ok(Record {
+        key: record.key.as_ref().map(|key| key.to_vec()),
+        value: Some(record.payload.to_vec()),
+        headers: record
+            .headers
+            .iter()
+            .map(|(name, value)| (name.clone(), value.to_vec()))
+            .collect::<BTreeMap<_, _>>(),
+        timestamp,
+    })
 }
 
 /// 给攒批中每条待提交记录回填同一个错误（等待方已放弃的发送失败被忽略）。
@@ -743,5 +768,87 @@ mod tests {
             Err(KafkaError::Transient(_))
         ));
         assert_eq!(pool.stats().publish_failed, 1);
+    }
+
+    #[test]
+    fn build_wire_record_maps_explicit_timestamp_and_preserves_headers() {
+        let fallback = DateTime::<Utc>::from_timestamp_millis(999_999).expect("fallback");
+
+        // 1. 未设置时间戳时向后兼容，回退至 fallback 且不添加 header。
+        let legacy = PublishRecord::payload("orders", 0, Bytes::from_static(b"v"))
+            .header("k", Bytes::from_static(b"1"));
+        let wire_legacy = build_wire_record(&legacy, fallback).expect("组装成功");
+        assert_eq!(wire_legacy.timestamp, fallback);
+        assert_eq!(wire_legacy.headers.get("k"), Some(&b"1".to_vec()));
+        assert!(!wire_legacy
+            .headers
+            .contains_key(crate::message::HEADER_RECORD_TIMESTAMP_NS));
+
+        // 2. 整毫秒正时间戳（不带 ns header）。
+        let exact_pos = RecordTimestampNs::new(1_700_000_000_123_000_000);
+        let rec_exact =
+            PublishRecord::payload("orders", 0, Bytes::from_static(b"v")).with_timestamp(exact_pos);
+        let wire_exact = build_wire_record(&rec_exact, fallback).expect("组装成功");
+        assert_eq!(wire_exact.timestamp.timestamp_millis(), 1_700_000_000_123);
+        assert!(!wire_exact
+            .headers
+            .contains_key(crate::message::HEADER_RECORD_TIMESTAMP_NS));
+
+        // 3. 负 epoch 亚毫秒 + 附带 x-record-timestamp-ns header，并保留已有业务 header。
+        let neg_sub_ms = RecordTimestampNs::new(-1_500_000);
+        let rec_neg = PublishRecord::payload("orders", 0, Bytes::from_static(b"v"))
+            .header("trace-id", Bytes::from_static(b"t-42"))
+            .with_timestamp_and_ns_header(neg_sub_ms);
+        let wire_neg = build_wire_record(&rec_neg, fallback).expect("组装成功");
+        assert_eq!(wire_neg.timestamp.timestamp_millis(), -2);
+        assert_eq!(wire_neg.headers.get("trace-id"), Some(&b"t-42".to_vec()));
+        assert_eq!(
+            wire_neg
+                .headers
+                .get(crate::message::HEADER_RECORD_TIMESTAMP_NS),
+            Some(&b"-1500000".to_vec())
+        );
+
+        // 4. 负 epoch 整毫秒。
+        let neg_exact = RecordTimestampNs::new(-1_000_000);
+        let rec_neg_exact = PublishRecord::payload("orders", 0, Bytes::from_static(b"v"))
+            .with_timestamp_ns(neg_exact, true);
+        let wire_neg_exact = build_wire_record(&rec_neg_exact, fallback).expect("组装成功");
+        assert_eq!(wire_neg_exact.timestamp.timestamp_millis(), -1);
+        assert_eq!(
+            wire_neg_exact
+                .headers
+                .get(crate::message::HEADER_RECORD_TIMESTAMP_NS),
+            Some(&b"-1000000".to_vec())
+        );
+    }
+
+    #[tokio::test]
+    async fn publish_with_timestamp_validates_shape_and_closed_state() {
+        let pool = KafkaPool::new(KafkaConfig::default()).expect("配置合法");
+        let producer = pool.producer();
+        let ts = RecordTimestampNs::new(1_700_000_000_000_000_000);
+        assert!(matches!(
+            producer
+                .publish_with_timestamp(
+                    PublishRecord::payload(" ", 0, Bytes::from_static(b"x")),
+                    ts,
+                    true,
+                )
+                .await,
+            Err(KafkaError::Config(_))
+        ));
+
+        pool.close(Duration::from_millis(200)).await.expect("关闭");
+        assert!(matches!(
+            producer
+                .publish_with_timestamp(
+                    PublishRecord::payload("orders", 0, Bytes::from_static(b"x")),
+                    ts,
+                    true,
+                )
+                .await,
+            Err(KafkaError::Closed(_))
+        ));
     }
 }

@@ -42,7 +42,8 @@
 //!   `health` / `health_check` / `stats` / `ensure_topic` / `delete_topic` /
 //!   `delete_records` / `close`）。[`KafkaPool::partition_watermarks`] 返回分区的
 //!   [`PartitionWatermarks`]，可用 `latest` 限定本次读取的范围。
-//! - 生产：[`KafkaProducer::publish`] 等待 broker 确认；[`PublishRecord`] / [`Delivery`]
+//! - 生产：[`KafkaProducer::publish`] / [`KafkaProducer::publish_with_timestamp`] 等待 broker 确认；
+//!   [`PublishRecord`] / [`RecordTimestampNs`] / [`HEADER_RECORD_TIMESTAMP_NS`] / [`Delivery`]
 //! - 消费：[`KafkaConsumer`] / [`ConsumerConfig`]；[`KafkaMessage`]
 //! - 可靠语义：[`OffsetCommitStore`] / [`MemoryOffsetStore`] / [`FileOffsetStore`] /
 //!   [`AtLeastOnceConsumer`] / [`resolve_start_offset`]
@@ -99,6 +100,7 @@ pub use error::{KafkaError, KafkaResult};
 pub use error_map::map_kafka_error;
 pub use message::{
     encode_bus_id, parse_bus_id, partition_for_key, Delivery, KafkaMessage, PublishRecord,
+    RecordTimestampNs, HEADER_RECORD_TIMESTAMP_NS,
 };
 pub use offset::{FileOffsetStore, MemoryOffsetStore, OffsetCommitStore};
 pub use pool::{KafkaHealth, KafkaPool, KafkaPoolStats};
