@@ -761,21 +761,58 @@ async fn phase_value_types() {
 /// 返回可直连环境的配置；其余构造路径（TOML / 构建器）只做配置层断言，不用于连服务。
 fn phase_config_plane() -> KafkaConfig {
     // —— from_env：真实环境变量 ——
+    let expected_brokers = std::env::var(ENV_BROKERS)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| DEFAULT_BROKERS.to_owned());
+    let expected_client_id = std::env::var(ENV_CLIENT_ID)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .unwrap_or_else(|| "kafkax".to_owned());
+    let expected_sasl_mechanism = std::env::var(ENV_SASL_MECHANISM).ok().and_then(|value| {
+        let trimmed = value.trim();
+        if trimmed.is_empty() || trimmed.eq_ignore_ascii_case("none") {
+            None
+        } else {
+            Some(trimmed.to_owned())
+        }
+    });
+    let expected_tls = std::env::var(ENV_TLS).ok().is_some_and(|value| {
+        match value.trim().to_ascii_lowercase().as_str() {
+            "1" | "true" | "yes" | "on" => true,
+            "0" | "false" | "no" | "off" => false,
+            other => panic!("{ENV_TLS} 必须为合法布尔值，实际：{other}"),
+        }
+    });
+    let expected_tls_ca_file = std::env::var(ENV_TLS_CA_FILE)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+        .map(PathBuf::from);
+    let expected_security_protocol = match (expected_tls, expected_sasl_mechanism.is_some()) {
+        (true, true) => "SASL_SSL",
+        (true, false) => "SSL",
+        (false, true) => "SASL_PLAINTEXT",
+        (false, false) => "PLAINTEXT",
+    };
+
     let env_config =
         KafkaConfig::from_env().expect("必须能读取 FOUNDATIONX_KAFKAX_*：请先 source kafkax.env");
     hit("fn", "KafkaConfig::from_env");
     hit("type", "KafkaConfig");
     assert_eq!(
-        env_config.brokers, DEFAULT_BROKERS,
+        env_config.brokers, expected_brokers,
         "env 的 bootstrap 地址必须被读到"
     );
-    assert!(
-        env_config.sasl_mechanism.is_some(),
-        "env 必须启用 SASL（SASL_PLAINTEXT）"
+    assert_eq!(
+        env_config.sasl_mechanism, expected_sasl_mechanism,
+        "env SASL 机制必须与环境变量一致"
     );
-    assert!(!env_config.tls, "本环境为 SASL_PLAINTEXT，不得启用 TLS");
+    assert_eq!(
+        env_config.tls, expected_tls,
+        "env TLS 开关必须与环境变量一致"
+    );
     hit("fn", "KafkaConfig::security_protocol");
-    assert_eq!(env_config.security_protocol(), "SASL_PLAINTEXT");
+    assert_eq!(env_config.security_protocol(), expected_security_protocol);
     hit("fn", "KafkaConfig::validate");
     env_config.validate().expect("env 配置必须合法");
 
@@ -795,15 +832,15 @@ fn phase_config_plane() -> KafkaConfig {
         ..
     } = env_config.clone();
     hit("field", "KafkaConfig::brokers");
-    assert_eq!(brokers, DEFAULT_BROKERS);
+    assert_eq!(brokers, expected_brokers);
     hit("field", "KafkaConfig::client_id");
-    assert!(!client_id.is_empty(), "client_id 不得为空");
+    assert_eq!(client_id, expected_client_id);
     hit("field", "KafkaConfig::sasl_mechanism");
-    assert_eq!(sasl_mechanism.as_deref(), Some(DEFAULT_SASL_MECHANISM));
+    assert_eq!(sasl_mechanism, expected_sasl_mechanism);
     hit("field", "KafkaConfig::tls");
-    assert!(!tls);
+    assert_eq!(tls, expected_tls);
     hit("field", "KafkaConfig::tls_ca_file");
-    assert!(tls_ca_file.is_none());
+    assert_eq!(tls_ca_file, expected_tls_ca_file);
     hit("field", "KafkaConfig::delivery_timeout");
     assert!(!delivery_timeout.is_zero());
     hit("field", "KafkaConfig::connect_timeout");
@@ -927,6 +964,7 @@ connect_timeout = 1500
         .sasl_plain("e2e-user", "e2e-secret")
         .build()
         .expect("回环 SASL/PLAIN 合法");
+    assert_eq!(wrong_mechanism.security_protocol(), "SASL_PLAINTEXT");
     wrong_mechanism.sasl_mechanism = Some("SCRAM-SHA-256".into());
     assert!(
         wrong_mechanism.validate().is_err(),
