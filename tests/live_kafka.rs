@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! live 真连服（kafkax）：需先注入本工作区 `.config/kafkax.env`（禁止跨工作区）。
 //!

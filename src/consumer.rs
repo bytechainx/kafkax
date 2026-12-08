@@ -82,6 +82,14 @@ pub struct KafkaConsumer {
     task: tokio::task::JoinHandle<()>,
 }
 
+impl std::fmt::Debug for KafkaConsumer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("KafkaConsumer")
+            .field("pool", &self.pool)
+            .finish_non_exhaustive()
+    }
+}
+
 impl KafkaConsumer {
     /// 建立分区消费会话（仅供 [`KafkaPool::consumer`] 调用）。
     pub(crate) async fn connect(pool: KafkaPool, config: ConsumerConfig) -> KafkaResult<Self> {
@@ -171,8 +179,7 @@ impl KafkaConsumer {
         let mut out = Vec::with_capacity(max.min(CONSUMER_BUFFER_CAPACITY));
         match self.recv_timeout(timeout).await {
             Ok(Some(message)) => out.push(message),
-            Ok(None) => return Ok(out),
-            Err(KafkaError::Timeout(_)) => return Ok(out),
+            Ok(None) | Err(KafkaError::Timeout(_)) => return Ok(out),
             Err(error) => return Err(error),
         }
         while out.len() < max {

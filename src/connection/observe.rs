@@ -3,7 +3,10 @@
 //! 从门面 `connection.rs` 下沉（`MR-STRUCT-007` 腾余量）。全部方法原本就是 `pub`，
 //! **无可见性调整**。`client()` 是 `pub`，故 `runtime.rs` 也能调用。
 
-use super::*;
+use super::{
+    map_kafka_error, wait_for_shutdown, Client, KafkaConfig, KafkaError, KafkaHealth, KafkaPool,
+    KafkaPoolStats, KafkaResult, Ordering,
+};
 
 impl KafkaPool {
     /// 当前配置。

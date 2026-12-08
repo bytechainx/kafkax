@@ -234,7 +234,7 @@ impl KafkaProducer {
                     for _ in 0..count {
                         self.pool.record_publish_err();
                     }
-                    fail_pending(pending, clone_kafka_error(&error));
+                    fail_pending(pending, &error);
                     continue;
                 }
             };
@@ -245,7 +245,7 @@ impl KafkaProducer {
                     for _ in 0..count {
                         self.pool.record_publish_err();
                     }
-                    fail_pending(pending, clone_kafka_error(&error));
+                    fail_pending(pending, &error);
                     continue;
                 }
             };
@@ -260,7 +260,7 @@ impl KafkaProducer {
                     for _ in 0..count {
                         self.pool.record_publish_err();
                     }
-                    fail_pending(pending, error);
+                    fail_pending(pending, &error);
                     continue;
                 }
             };
@@ -276,7 +276,7 @@ impl KafkaProducer {
                     }
                     fail_pending(
                         pending,
-                        KafkaError::Closed("produce 因连接池关闭而取消".into()),
+                        &KafkaError::Closed("produce 因连接池关闭而取消".into()),
                     );
                 }
                 LimitedProduceAwait::TimedOut => {
@@ -285,7 +285,7 @@ impl KafkaProducer {
                     }
                     fail_pending(
                         pending,
-                        KafkaError::Timeout("produce 等待 broker 确认超时".into()),
+                        &KafkaError::Timeout("produce 等待 broker 确认超时".into()),
                     );
                 }
                 LimitedProduceAwait::Ready(Ok(offsets)) => {
@@ -295,7 +295,7 @@ impl KafkaProducer {
                         }
                         fail_pending(
                             pending,
-                            KafkaError::Backend(format!(
+                            &KafkaError::Backend(format!(
                                 "producer 已收到 broker 确认，但 offset 数量异常（期望 {count}，实际 {}，topic {topic} 分区 {partition}）",
                                 offsets.len()
                             )),
@@ -321,7 +321,7 @@ impl KafkaProducer {
                         self.pool.record_publish_err();
                     }
                     let error = map_kafka_error("kafkax produce batch", error);
-                    fail_pending(pending, error);
+                    fail_pending(pending, &error);
                 }
             }
         }
@@ -339,7 +339,7 @@ impl KafkaProducer {
     ///
     /// 任一记录 topic 为空或 partition 为负、连接池已关闭、投递超时或
     /// broker 返回错误。**部分提交**：某分区组失败时，先前已提交的组
-    /// 不会回滚——调用方重试必须按记录级幂等（如 event_id 去重）处理，
+    /// 不会回滚——调用方重试必须按记录级幂等（如 `event_id` 去重）处理，
     /// 不能假设「整批要么全成要么全不成」。broker 必须为每条记录各回
     /// 一个 offset，数量不符视为协议异常。
     pub async fn publish_batch(&self, records: Vec<PublishRecord>) -> KafkaResult<Vec<Delivery>> {
@@ -479,6 +479,10 @@ impl KafkaProducer {
     /// # Errors
     ///
     /// 与 [`KafkaProducer::publish`] 相同。
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "既有公开 API 签名保持向后兼容"
+    )]
     pub async fn publish_with_timestamp(
         &self,
         record: PublishRecord,
@@ -520,9 +524,9 @@ pub(crate) fn build_wire_record(
 }
 
 /// 给攒批中每条待提交记录回填同一个错误（等待方已放弃的发送失败被忽略）。
-fn fail_pending(pending: Vec<PendingRecord>, error: KafkaError) {
+fn fail_pending(pending: Vec<PendingRecord>, error: &KafkaError) {
     for entry in pending {
-        let _ = entry.reply.send(Err(clone_kafka_error(&error)));
+        let _ = entry.reply.send(Err(clone_kafka_error(error)));
     }
 }
 
@@ -586,7 +590,7 @@ mod tests {
             .publish_batch(Vec::new())
             .await
             .expect("空批次是合法 no-op");
-        assert!(deliveries.is_empty());
+        assert_eq!(deliveries, Vec::new());
     }
 
     #[tokio::test]

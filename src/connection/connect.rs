@@ -3,7 +3,10 @@
 //! 从门面 `connection.rs` 下沉（`MR-STRUCT-007` 腾余量）。`connect_inner` 与
 //! `build_tls_config` 只在本模块内互调，**全程无可见性调整**。
 
-use super::*;
+use super::{
+    map_kafka_error, Arc, AtomicU64, BatchState, ClientBuilder, Credentials, KafkaConfig,
+    KafkaError, KafkaPool, KafkaResult, Lifecycle, PathBuf, PoolInner, SaslConfig,
+};
 
 impl KafkaPool {
     /// 按配置建立连接（含 TLS / SASL 协商），受 `connect_timeout` 约束。
@@ -129,8 +132,8 @@ async fn build_tls_config(ca_file: Option<PathBuf>) -> KafkaResult<Arc<rustls::C
                 )));
             }
         }
-        let mut roots =
-            rustls::RootCertStore::from_iter(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+        let mut roots: rustls::RootCertStore =
+            webpki_roots::TLS_SERVER_ROOTS.iter().cloned().collect();
         if let Some(path) = ca_file {
             let metadata = std::fs::metadata(&path)
                 .map_err(|error| KafkaError::Config(format!("无法检查 TLS CA 文件: {error}")))?;
@@ -166,7 +169,7 @@ async fn build_tls_config(ca_file: Option<PathBuf>) -> KafkaResult<Arc<rustls::C
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use super::{build_tls_config, Arc};
 
     /// 验证无 CA 文件时 `build_tls_config` 可正常构造 `ClientConfig`。
     #[tokio::test]

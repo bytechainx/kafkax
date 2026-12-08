@@ -2,7 +2,7 @@
 
 use rskafka::client::partition::OffsetAt;
 
-use super::*;
+use super::{map_kafka_error, wait_for_shutdown, KafkaError, KafkaPool, KafkaResult};
 
 /// 分区的 offset 范围 `[earliest, latest)`。两端相等表示分区当前为空。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -65,7 +65,7 @@ impl KafkaPool {
     /// 删除指定分区中 offset 严格小于 `offset` 的记录。
     ///
     /// 语义等价于前缀截断：抬升该分区 low watermark，被删记录不再可读，
-    /// 但 offset 不会被复用。底层为 Kafka DeleteRecords API（`rskafka`
+    /// 但 offset 不会被复用。底层为 Kafka `DeleteRecords` API（`rskafka`
     /// `PartitionClient::delete_records`），仅 Apache Kafka 支持，
     /// Redpanda 等兼容实现可能拒绝。
     ///

@@ -4,16 +4,17 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! SDD 规格对照（特性 002）：把 `docs/标准.md` 的章节条款转成可执行断言。
-//!
-//! // SPEC-MAP: S-1 | 1. 定位 | assert_positioning
-//! // SPEC-MAP: S-2 | 2. 字段治理 | assert_config_governance
-//! // SPEC-MAP: S-3 | 3. 安全约定（`validate()` fail-closed） | assert_security_fail_closed
-//! // SPEC-MAP: S-4 | 4. 失败与并发 | assert_failure_and_concurrency
-//! // SPEC-MAP: S-5 | 5. 批量读写与记录维护 | assert_batch_and_record_maintenance
-//! // SPEC-MAP: S-6 | 6. 验收 | assert_acceptance
+
+// SPEC-MAP: S-1 | 1. 定位 | assert_positioning
+// SPEC-MAP: S-2 | 2. 字段治理 | assert_config_governance
+// SPEC-MAP: S-3 | 3. 安全约定（`validate()` fail-closed） | assert_security_fail_closed
+// SPEC-MAP: S-4 | 4. 失败与并发 | assert_failure_and_concurrency
+// SPEC-MAP: S-5 | 5. 批量读写与记录维护 | assert_batch_and_record_maintenance
+// SPEC-MAP: S-6 | 6. 验收 | assert_acceptance
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -243,7 +244,7 @@ async fn assert_failure_and_concurrency() {
         offset: 0,
         payload,
         key: None,
-        headers: Default::default(),
+        headers: std::collections::BTreeMap::default(),
         timestamp: None,
     };
     assert!(message(None).payload.is_none());
@@ -272,7 +273,10 @@ async fn assert_failure_and_concurrency() {
 async fn assert_batch_and_record_maintenance() {
     let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
     let producer = pool.producer();
-    assert!(producer.publish_batch(Vec::new()).await.unwrap().is_empty());
+    assert_eq!(
+        producer.publish_batch(Vec::new()).await.unwrap(),
+        Vec::new()
+    );
     assert!(matches!(
         pool.delete_records("orders", 0, -1).await,
         Err(KafkaError::Config(_))

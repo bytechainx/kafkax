@@ -5,7 +5,7 @@
 //! `de_duration`（`#[serde(deserialize_with = …)]` 的目标）刻意留在门面：该路径按
 //! **结构体所在模块**解析，随结构体留在一起最稳，且它只有 33 行。
 
-use super::*;
+use super::{KafkaConfig, KafkaError, KafkaResult};
 
 impl KafkaConfig {
     /// 从 TOML 字符串解析并校验。

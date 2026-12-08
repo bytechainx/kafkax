@@ -3,7 +3,9 @@
 //! 从门面 `config.rs` 下沉（`MR-STRUCT-007` 腾余量）。搬走的 11 个方法全是 `pub`
 //! （`new` 在内），故**无需任何可见性调整**；结构体本身留在门面。
 
-use super::*;
+use super::{
+    Duration, KafkaConfig, KafkaConfigBuilder, KafkaResult, PathBuf, DEFAULT_SASL_MECHANISM,
+};
 
 impl KafkaConfigBuilder {
     /// 从默认值开始。
@@ -48,6 +50,10 @@ impl KafkaConfigBuilder {
 
     /// 启用/关闭 TLS。
     #[must_use]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "保持既有公开构建器 API 兼容，显式接收布尔开关设置 tls"
+    )]
     pub fn tls(mut self, enable: bool) -> Self {
         self.inner.tls = enable;
         self

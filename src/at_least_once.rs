@@ -36,6 +36,17 @@ pub struct AtLeastOnceConsumer {
     terminated: bool,
 }
 
+impl std::fmt::Debug for AtLeastOnceConsumer {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("AtLeastOnceConsumer")
+            .field("topic", &self.topic)
+            .field("partition", &self.partition)
+            .field("has_pending", &self.pending.is_some())
+            .field("terminated", &self.terminated)
+            .finish_non_exhaustive()
+    }
+}
+
 impl AtLeastOnceConsumer {
     /// 连接：若 store 中已有 committed next-to-read，则从该 offset 启动。
     ///
@@ -242,7 +253,7 @@ mod tests {
             offset,
             payload: Some(Bytes::from_static(b"a")),
             key: None,
-            headers: Default::default(),
+            headers: std::collections::BTreeMap::default(),
             timestamp: None,
         }
     }
@@ -254,12 +265,9 @@ mod tests {
             .await
             .expect("读取")
             .is_none());
-        let mut consumer = AtLeastOnceConsumer::for_unit_test(
-            Arc::clone(&store) as Arc<dyn OffsetCommitStore>,
-            "orders",
-            0,
-            Some(sample_message(7)),
-        );
+        let store_dyn: Arc<dyn OffsetCommitStore> = Arc::<MemoryOffsetStore>::clone(&store);
+        let mut consumer =
+            AtLeastOnceConsumer::for_unit_test(store_dyn, "orders", 0, Some(sample_message(7)));
         assert_eq!(consumer.pending().map(|message| message.offset), Some(7));
         consumer.ack().await.expect("ack");
         assert!(consumer.pending().is_none());
@@ -275,12 +283,9 @@ mod tests {
     #[tokio::test]
     async fn nack_keeps_pending_and_does_not_commit() {
         let store = MemoryOffsetStore::new().shared();
-        let mut consumer = AtLeastOnceConsumer::for_unit_test(
-            Arc::clone(&store) as Arc<dyn OffsetCommitStore>,
-            "orders",
-            0,
-            Some(sample_message(9)),
-        );
+        let store_dyn: Arc<dyn OffsetCommitStore> = Arc::<MemoryOffsetStore>::clone(&store);
+        let mut consumer =
+            AtLeastOnceConsumer::for_unit_test(store_dyn, "orders", 0, Some(sample_message(9)));
         consumer.nack_keep_pending();
         assert!(!consumer.is_terminated());
         assert_eq!(
@@ -293,12 +298,9 @@ mod tests {
     #[tokio::test]
     async fn drop_pending_unacked_terminates_session() {
         let store = MemoryOffsetStore::new().shared();
-        let mut consumer = AtLeastOnceConsumer::for_unit_test(
-            Arc::clone(&store) as Arc<dyn OffsetCommitStore>,
-            "orders",
-            0,
-            Some(sample_message(3)),
-        );
+        let store_dyn: Arc<dyn OffsetCommitStore> = Arc::<MemoryOffsetStore>::clone(&store);
+        let mut consumer =
+            AtLeastOnceConsumer::for_unit_test(store_dyn, "orders", 0, Some(sample_message(3)));
         consumer.drop_pending_unacked();
         assert!(consumer.is_terminated());
         assert!(consumer.pending().is_none());

@@ -2,28 +2,29 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! TDD 行为契约（特性 002）：逐公开入口先红后绿。
 //!
 //! 入口集合 = `specs/features/002-public-api-compliance-and-test-tiers/contracts/public-api-contract.md`
 //! 的 kafkax 节。每个入口在变异副本上观测红、在原树观测绿；实际执行的变异与红摘要见 PR 描述。
-//!
-//! // TDD-PROBE: KafkaConfig::from_env | 变异：apply_env_overlay 忽略 ENV_BROKERS 覆盖 | 红=from_env_overlays_brokers_and_sasl | 绿=from_env_overlays_brokers_and_sasl
-//! // TDD-PROBE: KafkaConfig::from_toml | 变异：reject_secret_keys_in_toml 不再拒绝 sasl_password | 红=from_toml_parses_fields_and_rejects_secrets | 绿=from_toml_parses_fields_and_rejects_secrets
-//! // TDD-PROBE: KafkaConfig::validate | 变异：去掉「配置 CA 必须启用 TLS」这条 guard | 红=validate_fail_closed_matrix | 绿=validate_fail_closed_matrix
-//! // TDD-PROBE: KafkaPool::connect | 变异：connect 不校验配置（跳过 validate） | 红=connect_refused_maps_to_retryable_error | 绿=connect_refused_maps_to_retryable_error
-//! // TDD-PROBE: KafkaPool::producer | 变异：producer() 返回未挂载池的句柄 | 红=producer_handle_is_wired_to_pool | 绿=producer_handle_is_wired_to_pool
-//! // TDD-PROBE: KafkaPool::consumer | 变异：consumer 在 broker I/O 前不做形状校验 | 红=consumer_requires_connection_and_validates_shape | 绿=consumer_requires_connection_and_validates_shape
-//! // TDD-PROBE: KafkaPool::ensure_topic | 变异：partitions 边界改为 <= 1 判定 | 红=ensure_topic_validates_shape_before_io | 绿=ensure_topic_validates_shape_before_io
-//! // TDD-PROBE: KafkaPool::ping | 变异：未连接池的 ping 返回 Ok | 红=ping_requires_connection | 绿=ping_requires_connection
-//! // TDD-PROBE: KafkaPool::health_check | 变异：health_check 把未连接折叠成 ready=true | 红=health_check_is_strict_and_health_is_tolerant | 绿=health_check_is_strict_and_health_is_tolerant
-//! // TDD-PROBE: KafkaProducer::publish | 变异：关闭后的 publish 不再返回 Closed | 红=publish_after_close_reports_closed | 绿=publish_after_close_reports_closed
-//! // TDD-PROBE: AtLeastOnceConsumer | 变异：commit 写入 offset 而非 offset+1 | 红=at_least_once_commits_next_offset_and_rejects_bad_shape | 绿=at_least_once_commits_next_offset_and_rejects_bad_shape
-//! // TDD-PROBE: KafkaError::is_retryable | 变异：把 Timeout 移到不可重试臂（重试分类反转） | 红=is_retryable_classification_is_exhaustive | 绿=is_retryable_classification_is_exhaustive
-//! // TDD-PROBE: KafkaProducer::publish_batch | 变异：分别跳过空白 topic 或负分区的整批预校验 | 红=publish_batch_checks_shape_before_io | 绿=publish_batch_checks_shape_before_io
-//! // TDD-PROBE: KafkaPool::delete_records | 变异：拒绝 offset=0 | 红=delete_records_checks_shape_before_io | 绿=delete_records_checks_shape_before_io
-//! // TDD-PROBE: KafkaConfigBuilder::batch_max_records | 变异：拒绝等于硬上限的记录数 | 红=auto_batch_accepts_inclusive_limit | 绿=auto_batch_accepts_inclusive_limit
+
+// TDD-PROBE: KafkaConfig::from_env | 变异：apply_env_overlay 忽略 ENV_BROKERS 覆盖 | 红=from_env_overlays_brokers_and_sasl | 绿=from_env_overlays_brokers_and_sasl
+// TDD-PROBE: KafkaConfig::from_toml | 变异：reject_secret_keys_in_toml 不再拒绝 sasl_password | 红=from_toml_parses_fields_and_rejects_secrets | 绿=from_toml_parses_fields_and_rejects_secrets
+// TDD-PROBE: KafkaConfig::validate | 变异：去掉「配置 CA 必须启用 TLS」这条 guard | 红=validate_fail_closed_matrix | 绿=validate_fail_closed_matrix
+// TDD-PROBE: KafkaPool::connect | 变异：connect 不校验配置（跳过 validate） | 红=connect_refused_maps_to_retryable_error | 绿=connect_refused_maps_to_retryable_error
+// TDD-PROBE: KafkaPool::producer | 变异：producer() 返回未挂载池的句柄 | 红=producer_handle_is_wired_to_pool | 绿=producer_handle_is_wired_to_pool
+// TDD-PROBE: KafkaPool::consumer | 变异：consumer 在 broker I/O 前不做形状校验 | 红=consumer_requires_connection_and_validates_shape | 绿=consumer_requires_connection_and_validates_shape
+// TDD-PROBE: KafkaPool::ensure_topic | 变异：partitions 边界改为 <= 1 判定 | 红=ensure_topic_validates_shape_before_io | 绿=ensure_topic_validates_shape_before_io
+// TDD-PROBE: KafkaPool::ping | 变异：未连接池的 ping 返回 Ok | 红=ping_requires_connection | 绿=ping_requires_connection
+// TDD-PROBE: KafkaPool::health_check | 变异：health_check 把未连接折叠成 ready=true | 红=health_check_is_strict_and_health_is_tolerant | 绿=health_check_is_strict_and_health_is_tolerant
+// TDD-PROBE: KafkaProducer::publish | 变异：关闭后的 publish 不再返回 Closed | 红=publish_after_close_reports_closed | 绿=publish_after_close_reports_closed
+// TDD-PROBE: AtLeastOnceConsumer | 变异：commit 写入 offset 而非 offset+1 | 红=at_least_once_commits_next_offset_and_rejects_bad_shape | 绿=at_least_once_commits_next_offset_and_rejects_bad_shape
+// TDD-PROBE: KafkaError::is_retryable | 变异：把 Timeout 移到不可重试臂（重试分类反转） | 红=is_retryable_classification_is_exhaustive | 绿=is_retryable_classification_is_exhaustive
+// TDD-PROBE: KafkaProducer::publish_batch | 变异：分别跳过空白 topic 或负分区的整批预校验 | 红=publish_batch_checks_shape_before_io | 绿=publish_batch_checks_shape_before_io
+// TDD-PROBE: KafkaPool::delete_records | 变异：拒绝 offset=0 | 红=delete_records_checks_shape_before_io | 绿=delete_records_checks_shape_before_io
+// TDD-PROBE: KafkaConfigBuilder::batch_max_records | 变异：拒绝等于硬上限的记录数 | 红=auto_batch_accepts_inclusive_limit | 绿=auto_batch_accepts_inclusive_limit
 
 use std::ffi::OsString;
 use std::sync::{Arc, Mutex};
@@ -72,7 +73,9 @@ impl Drop for EnvRestore {
 /// 入口 `KafkaConfig::from_env`：环境变量覆盖默认值，且凭据在 Debug 中脱敏。
 #[test]
 fn from_env_overlays_brokers_and_sasl() {
-    let _lock = ENV_LOCK.lock().unwrap_or_else(|error| error.into_inner());
+    let _lock = ENV_LOCK
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner);
     let _restore = EnvRestore(ENV_KEYS.map(std::env::var_os));
     for key in ENV_KEYS {
         std::env::remove_var(key);
@@ -348,7 +351,10 @@ fn is_retryable_classification_is_exhaustive() {
 async fn publish_batch_checks_shape_before_io() {
     let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
     let producer = pool.producer();
-    assert!(producer.publish_batch(Vec::new()).await.unwrap().is_empty());
+    assert_eq!(
+        producer.publish_batch(Vec::new()).await.unwrap(),
+        Vec::new()
+    );
     // 两个非法分组均排在合法分组之后，绕过预校验就会先尝试 I/O。
     for (topic, partition) in [("\u{3000}", 0), ("z-orders", -1)] {
         let records = vec![

@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "基准测试允许使用 unwrap/expect/panic/unreachable"
 )]
 //! kafkax 热路径基准测试：配置加载 + 校验（无网络）。
 use std::hint::black_box;
@@ -63,8 +64,14 @@ fn main() {
         black_box(partition_for_key(key.as_bytes(), 8));
     }
     let elapsed = start.elapsed();
-    println!(
-        "bench_kafkax_hot_path: iters={n} total={elapsed:?} per_iter={:?}",
-        elapsed / n
-    );
+    #[expect(
+        clippy::print_stdout,
+        reason = "自定义基准测试入口需要向 stdout 输出吞吐报告"
+    )]
+    {
+        println!(
+            "bench_kafkax_hot_path: iters={n} total={elapsed:?} per_iter={:?}",
+            elapsed / n
+        );
+    }
 }

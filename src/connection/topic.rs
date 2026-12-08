@@ -4,7 +4,7 @@
 //! `ensure_topic` / `delete_topic` 调用，**保持私有**；`is_topic_already_exists_error` /
 //! `is_topic_missing_error` 是**纯文本分类**函数，门面内联测试不直接驱动它们。
 
-use super::*;
+use super::{map_kafka_error, wait_for_shutdown, KafkaError, KafkaPool, KafkaResult};
 
 impl KafkaPool {
     /// 幂等创建 topic（已存在视为成功）。

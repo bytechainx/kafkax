@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! 公共 API 表面：类型可达性、`Send`/`Sync`、trait 对象与基本行为路径。
 
@@ -97,13 +98,13 @@ async fn default_exports_have_behavior_paths() {
         offset: 1,
         payload: Some(Bytes::from_static(b"x")),
         key: None,
-        headers: Default::default(),
+        headers: std::collections::BTreeMap::default(),
         timestamp: None,
     };
     let record = PublishRecord::payload("t", 0, Bytes::from_static(b"y"))
         .with_key(Bytes::from_static(b"k"))
         .header("h", Bytes::from_static(b"1"));
-    assert_eq!(record.key.as_ref().map(|key| key.as_ref()), Some(&b"k"[..]));
+    assert_eq!(record.key.as_ref().map(AsRef::as_ref), Some(&b"k"[..]));
     assert_eq!(partition_for_key(b"k", 3), partition_for_key(b"k", 3));
     assert_eq!(message.bus_id(), encode_bus_id("t", 0, 1));
     assert!(parse_bus_id(&message.bus_id()).is_some());

@@ -2,7 +2,8 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! 纯函数与离线行为：稳定分区、bus id 往返、offset 存储、错误可重试判定、消费配置构造。
 
@@ -69,7 +70,7 @@ fn bus_id_roundtrip_and_malformed_input() {
         offset: 42,
         payload: Some(Bytes::new()),
         key: None,
-        headers: Default::default(),
+        headers: std::collections::BTreeMap::default(),
         timestamp: None,
     };
     assert_eq!(message.bus_id(), id);
@@ -211,13 +212,10 @@ fn publish_record_builder() {
     assert_eq!(record.topic, "orders");
     assert_eq!(record.partition, 2);
     assert_eq!(record.payload.as_ref(), b"payload");
-    assert_eq!(
-        record.key.as_ref().map(|key| key.as_ref()),
-        Some(&b"key"[..])
-    );
+    assert_eq!(record.key.as_ref().map(AsRef::as_ref), Some(&b"key"[..]));
     assert_eq!(record.headers.len(), 1, "同名 header 覆盖");
     assert_eq!(
-        record.headers.get("trace-id").map(|value| value.as_ref()),
+        record.headers.get("trace-id").map(AsRef::as_ref),
         Some(&b"def"[..])
     );
 
@@ -227,11 +225,11 @@ fn publish_record_builder() {
         offset: 0,
         payload: Some(Bytes::new()),
         key: None,
-        headers: record.headers.clone(),
+        headers: record.headers,
         timestamp: None,
     };
     assert_eq!(
-        message.header("trace-id").map(|value| value.as_ref()),
+        message.header("trace-id").map(AsRef::as_ref),
         Some(&b"def"[..])
     );
     assert!(message.header("missing").is_none());

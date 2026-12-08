@@ -3,7 +3,12 @@
 //! 从门面 `config.rs` 下沉（`MR-STRUCT-007` 腾余量）。搬走的项除两个 `pub` 方法外
 //! 全是私有且只在本层内互调，故**无需任何可见性调整**。
 
-use super::*;
+use super::{
+    Duration, KafkaConfig, KafkaError, KafkaResult, PathBuf, ENV_BATCH_MAX_RECORDS,
+    ENV_BATCH_MAX_WAIT_MS, ENV_BROKERS, ENV_CLIENT_ID, ENV_CONNECT_TIMEOUT_MS,
+    ENV_DELIVERY_TIMEOUT_MS, ENV_OPERATION_TIMEOUT_MS, ENV_SASL_MECHANISM, ENV_SASL_PASSWORD,
+    ENV_SASL_USERNAME, ENV_TLS, ENV_TLS_CA_FILE,
+};
 
 impl KafkaConfig {
     /// 从环境变量加载（缺省回落 [`KafkaConfig::default`]）。

@@ -4,21 +4,22 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
 //! AIDD 对抗 / 边界用例（特性 002）。
 //!
 //! 候选由 AI 生成，逐条人工复核后仅保留「结论=保留」项；丢弃项登记于 PR 描述。
-//!
-//! // AIDD: TOML 承载凭据且值含特殊字符 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 凭据禁入 TOML 且错误不得回显 | 结论=保留
-//! // AIDD: broker 地址内嵌 userinfo | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 禁止内嵌 userinfo | 结论=保留
-//! // AIDD: 时长 nanos 越界（10^9） | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 时长字段表示范围 | 结论=保留
-//! // AIDD: 全分隔符 brokers 与 IPv6 回环 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 至少一个有效地址 / 回环允许明文 | 结论=保留
-//! // AIDD: 分区路由 partitions<=1 与超长 key、topic 含斜杠的 bus_id | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 应用层稳定路由 | 结论=保留
-//! // AIDD: tombstone 与零长载荷不可区分 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 payload 为 Option<Bytes> | 结论=保留
-//! // AIDD: 发布前负分区 / 空白 topic | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 形状校验先于 broker I/O | 结论=保留
-//! // AIDD: 提供了凭据却未启用 SASL 机制 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 凭据不得被静默忽略 | 结论=保留
-//! // AIDD: TOML 错误回显承载凭据的源码行 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 错误消息不得回显凭据 | 结论=保留
+
+// AIDD: TOML 承载凭据且值含特殊字符 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 凭据禁入 TOML 且错误不得回显 | 结论=保留
+// AIDD: broker 地址内嵌 userinfo | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 禁止内嵌 userinfo | 结论=保留
+// AIDD: 时长 nanos 越界（10^9） | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 时长字段表示范围 | 结论=保留
+// AIDD: 全分隔符 brokers 与 IPv6 回环 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §3 至少一个有效地址 / 回环允许明文 | 结论=保留
+// AIDD: 分区路由 partitions<=1 与超长 key、topic 含斜杠的 bus_id | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 应用层稳定路由 | 结论=保留
+// AIDD: tombstone 与零长载荷不可区分 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 payload 为 Option<Bytes> | 结论=保留
+// AIDD: 发布前负分区 / 空白 topic | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §4 形状校验先于 broker I/O | 结论=保留
+// AIDD: 提供了凭据却未启用 SASL 机制 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 凭据不得被静默忽略 | 结论=保留
+// AIDD: TOML 错误回显承载凭据的源码行 | 来源=AI | 复核=ZoneCNH/2026-09-22 | 依据=标准.md §2 错误消息不得回显凭据 | 结论=保留
 
 use std::time::Duration;
 
@@ -63,7 +64,7 @@ fn broker_userinfo_is_rejected_and_redacted() {
     );
 }
 
-/// 边界：TOML 时长 nanos 越界（10^9）必须失败，而 999_999_999 合法。
+/// 边界：TOML 时长 nanos 越界（10^9）必须失败，而 `999_999_999` 合法。
 #[test]
 fn duration_nanos_out_of_range_is_rejected() {
     let out_of_range =
@@ -96,7 +97,7 @@ fn separator_only_and_ipv6_brokers() {
     assert!(empty.validate().is_err(), "空白 brokers 必须被拒绝");
 }
 
-/// 边界：分区路由在 `partitions <= 1` 时恒为 0、结果有界且确定；bus_id 支持 topic 含斜杠。
+/// 边界：分区路由在 `partitions <= 1` 时恒为 0、结果有界且确定；`bus_id` 支持 topic 含斜杠。
 #[test]
 fn partition_for_key_and_bus_id_boundaries() {
     assert_eq!(partition_for_key(b"anything", 0), 0);
@@ -129,7 +130,7 @@ fn tombstone_distinguishable_from_empty_payload() {
         offset: 0,
         payload,
         key: None,
-        headers: Default::default(),
+        headers: std::collections::BTreeMap::default(),
         timestamp: None,
     };
 
@@ -184,7 +185,7 @@ fn toml_error_never_echoes_credential_value() {
             "错误消息回显了凭据片段: {message}"
         );
         assert!(
-            !message.contains("2 |") && !message.contains("^"),
+            !message.contains("2 |") && !message.contains('^'),
             "错误消息仍带源码片段: {message}"
         );
     }

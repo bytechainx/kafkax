@@ -53,8 +53,8 @@ fn classify_rskafka(error: &RskafkaError) -> Classified {
         RskafkaError::Connection(_) | RskafkaError::Request(_) => Classified::Connection,
         RskafkaError::RetryFailed(_) => Classified::Transient,
         RskafkaError::Timeout => Classified::Timeout,
-        RskafkaError::InvalidResponse(_) => Classified::Backend,
         RskafkaError::ServerError { protocol_error, .. } => classify_protocol(*protocol_error),
+        // 含 InvalidResponse 与未来新增的非瞬时驱动错误，均按不可重试的 Backend 处理。
         _ => Classified::Backend,
     }
 }
@@ -91,41 +91,8 @@ fn classify_protocol(error: ProtocolError) -> Classified {
         | ProtocolError::ReassignmentInProgress
         | ProtocolError::InvalidProducerEpoch
         | ProtocolError::UnknownProducerId => Classified::Transient,
-        // 不可重试：请求本身非法、主题/资源不存在、权限不足、位点需显式重置等。
-        ProtocolError::MessageTooLarge
-        | ProtocolError::RecordListTooLarge
-        | ProtocolError::OffsetMetadataTooLarge
-        | ProtocolError::InvalidTopicException
-        | ProtocolError::UnknownTopicId
-        | ProtocolError::ResourceNotFound
-        | ProtocolError::TopicAlreadyExists
-        | ProtocolError::InvalidPartitions
-        | ProtocolError::InvalidReplicationFactor
-        | ProtocolError::InvalidReplicaAssignment
-        | ProtocolError::InvalidConfig
-        | ProtocolError::InvalidRequest
-        | ProtocolError::InvalidRecord
-        | ProtocolError::CorruptMessage
-        | ProtocolError::InvalidFetchSize
-        | ProtocolError::InvalidTimestamp
-        | ProtocolError::UnsupportedForMessageFormat
-        | ProtocolError::UnsupportedVersion
-        | ProtocolError::UnsupportedCompressionType
-        | ProtocolError::PolicyViolation
-        | ProtocolError::TopicAuthorizationFailed
-        | ProtocolError::GroupAuthorizationFailed
-        | ProtocolError::ClusterAuthorizationFailed
-        | ProtocolError::TransactionalIdAuthorizationFailed
-        | ProtocolError::SaslAuthenticationFailed
-        | ProtocolError::UnsupportedSaslMechanism
-        | ProtocolError::IllegalSaslState
-        | ProtocolError::UnacceptableCredential
-        | ProtocolError::SecurityDisabled
-        | ProtocolError::TopicDeletionDisabled
-        | ProtocolError::ListenerNotFound
-        | ProtocolError::OffsetOutOfRange
-        | ProtocolError::PositionOutOfRange
-        | ProtocolError::InvalidPrincipalType => Classified::Backend,
+        // 其余（含请求非法、主题/资源不存在、权限/认证失败、位点越界及未来新增码）
+        // 均按不可重试的 Backend 处理，避免对未识别错误盲目重试。
         _ => Classified::Backend,
     }
 }

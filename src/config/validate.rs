@@ -4,7 +4,7 @@
 //! 只被本模块的 `validate` 调用，**保持私有**；`redact_brokers` 留给门面的 `Debug` 实现，
 //! 故未下沉。
 
-use super::*;
+use super::{KafkaConfig, KafkaError, KafkaResult, DEFAULT_SASL_MECHANISM, HARD_MAX_BATCH_RECORDS};
 
 impl KafkaConfig {
     /// 校验配置合法性。

@@ -2,9 +2,11 @@
     clippy::unwrap_used,
     clippy::expect_used,
     clippy::panic,
-    clippy::unreachable
+    clippy::unreachable,
+    clippy::missing_assert_message,
+    reason = "E2E 集成测试及辅助函数允许使用 unwrap/expect/panic/unreachable 及无附言断言"
 )]
-//! E2E（kafkax）：在**真实** Kafka（SASL_PLAINTEXT 9092）上端到端执行**全部**公开接口。
+//! E2E（kafkax）：在**真实** Kafka（`SASL_PLAINTEXT` 9092）上端到端执行**全部**公开接口。
 //!
 //! 与 `live_kafka.rs`（单条冒烟往返）不同，本文件的对齐对象是
 //! `cargo +nightly public-api --simplified` 导出的完整公开面：
@@ -222,7 +224,7 @@ mod cover {
     }
 
     /// 登记一次真实执行。清单外的 `(类别, id)` 立即 panic，防止调用点与清单漂移。
-    pub fn hit(kind: &'static str, id: &'static str) {
+    pub(super) fn hit(kind: &'static str, id: &'static str) {
         assert!(
             super::E2E_MANIFEST
                 .iter()
@@ -232,7 +234,7 @@ mod cover {
         log().lock().expect("覆盖登记表锁中毒").insert((kind, id));
     }
 
-    pub fn executed() -> BTreeSet<(&'static str, &'static str)> {
+    pub(super) fn executed() -> BTreeSet<(&'static str, &'static str)> {
         log().lock().expect("覆盖登记表锁中毒").clone()
     }
 }
@@ -274,11 +276,17 @@ fn assert_coverage_complete() {
         "以下 {} 条执行未登记在清单：{ghost:?}",
         ghost.len()
     );
-    eprintln!(
-        "E2E 覆盖：{}/{} 条公开条目全部执行（kafkax）",
-        executed.len(),
-        declared.len()
-    );
+    #[expect(
+        clippy::print_stderr,
+        reason = "E2E 覆盖验收完成时向 stderr 输出汇总计数"
+    )]
+    {
+        eprintln!(
+            "E2E 覆盖：{}/{} 条公开条目全部执行（kafkax）",
+            executed.len(),
+            declared.len()
+        );
+    }
 }
 
 /// 进程内唯一的资源名：`<前缀>_<pid>_<纳秒>`。
@@ -455,7 +463,7 @@ async fn phase_value_types() {
         hit("fn", "KafkaError::kind");
         assert_eq!(error.kind(), kind, "{id} 的分类名不符合契约");
         // Display 可用且非空；且不得回显本用例注入的载荷之外的内容。
-        assert!(!error.to_string().is_empty());
+        assert_ne!(error.to_string(), "");
     }
     // 瞬态 I/O 仍判可重试（ENOSPC/EAGAIN 一类），与上面的 NotFound 形成对照。
     assert!(
@@ -490,12 +498,9 @@ async fn phase_value_types() {
     );
 
     // —— KafkaResult：成功 + 失败两条路径 ——
-    fn as_result(value: u8) -> KafkaResult<u8> {
-        Ok(value)
-    }
-    let ok = as_result(7);
+    let ok: KafkaResult<u8> = Ok(7);
     hit("type", "KafkaResult");
-    assert_eq!(ok.expect("Ok 分支"), 7);
+    assert!(matches!(ok, Ok(7)));
     let err: KafkaResult<u8> = Err(KafkaError::Config("e2e".into()));
     assert!(err.is_err());
 
@@ -666,7 +671,7 @@ async fn phase_value_types() {
     let shared: Arc<MemoryOffsetStore> = memory.shared();
 
     // —— OffsetCommitStore：以 trait 对象形态被真实使用（trait 声明处的 2 个方法）——
-    let store_dyn: Arc<dyn OffsetCommitStore> = shared.clone();
+    let store_dyn: Arc<dyn OffsetCommitStore> = Arc::<MemoryOffsetStore>::clone(&shared);
     hit("type", "OffsetCommitStore");
     let via_trait = store_dyn
         .committed("e2e-topic", 0)
@@ -777,7 +782,7 @@ fn phase_config_plane() -> KafkaConfig {
             Some(trimmed.to_owned())
         }
     });
-    let expected_tls = std::env::var(ENV_TLS).ok().is_some_and(|value| {
+    let expected_tls = std::env::var(ENV_TLS).is_ok_and(|value| {
         match value.trim().to_ascii_lowercase().as_str() {
             "1" | "true" | "yes" | "on" => true,
             "0" | "false" | "no" | "off" => false,

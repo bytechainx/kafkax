@@ -4,7 +4,10 @@
 //! 从门面 `connection.rs` 下沉（`MR-STRUCT-007` 腾余量）。搬走的项要么是 `pub`
 //! （`close` / `is_closed`），要么是 `pub(crate)`，**无可见性调整**。
 
-use super::*;
+use super::{
+    map_kafka_error, wait_for_shutdown, Arc, BatchState, Compression, Duration, KafkaError,
+    KafkaPool, KafkaResult, OperationGuard, Ordering, PartitionClient, UnknownTopicHandling,
+};
 
 impl KafkaPool {
     /// 关闭连接池：拒绝新请求、取消在途 broker I/O 与后台消费任务，并在 `deadline`

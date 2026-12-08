@@ -93,17 +93,20 @@ pub fn parse_bus_id(id: &str) -> Option<(&str, i32, i64)> {
 /// sticky partitioner / murmur2 协议保证。`partitions <= 1`（含 `0` 与负数）时返回 `0`。
 #[must_use]
 pub fn partition_for_key(key: &[u8], partitions: i32) -> i32 {
+    const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
+    const FNV_PRIME: u64 = 0x0100_0000_01b3;
     if partitions <= 1 {
         return 0;
     }
-    const FNV_OFFSET_BASIS: u64 = 0xcbf2_9ce4_8422_2325;
-    const FNV_PRIME: u64 = 0x0100_0000_01b3;
+    let Ok(divisor) = u64::try_from(partitions) else {
+        return 0;
+    };
     let mut hash = FNV_OFFSET_BASIS;
     for &byte in key {
         hash ^= u64::from(byte);
         hash = hash.wrapping_mul(FNV_PRIME);
     }
-    (hash % partitions as u64) as i32
+    i32::try_from(hash % divisor).unwrap_or(0)
 }
 
 /// 生产侧交付回执。
@@ -172,6 +175,10 @@ impl PublishRecord {
     /// 显式设置记录时间戳，并按需在 headers 中附带 [`HEADER_RECORD_TIMESTAMP_NS`]
     /// 完整纳秒字符串。
     #[must_use]
+    #[expect(
+        clippy::fn_params_excessive_bools,
+        reason = "既有公开 API 签名保持向后兼容"
+    )]
     pub fn with_timestamp_ns(
         mut self,
         timestamp: RecordTimestampNs,
@@ -298,8 +305,9 @@ mod tests {
             (b"foobar", 0x8594_4171_f739_67e8),
         ];
         for &(key, expected_hash) in cases {
-            for partitions in [2, 4, 7, 16, 31] {
-                let expected = (expected_hash % partitions as u64) as i32;
+            for partitions in [2_i32, 4, 7, 16, 31] {
+                let divisor = u64::try_from(partitions).expect("正分区数");
+                let expected = i32::try_from(expected_hash % divisor).expect("余数在 i32 范围内");
                 assert_eq!(
                     partition_for_key(key, partitions),
                     expected,
@@ -330,9 +338,9 @@ mod tests {
             .with_key(Bytes::from_static(b"k"))
             .header("trace-id", Bytes::from_static(b"1"));
         assert_eq!(record.partition, 1);
-        assert_eq!(record.key.as_ref().map(|key| key.as_ref()), Some(&b"k"[..]));
+        assert_eq!(record.key.as_ref().map(AsRef::as_ref), Some(&b"k"[..]));
         assert_eq!(
-            record.headers.get("trace-id").map(|value| value.as_ref()),
+            record.headers.get("trace-id").map(AsRef::as_ref),
             Some(&b"1"[..])
         );
     }
@@ -383,10 +391,7 @@ mod tests {
             timestamp: None,
         };
         assert_eq!(message.bus_id(), encode_bus_id("t", 2, 9));
-        assert_eq!(
-            message.header("h").map(|value| value.as_ref()),
-            Some(&b"v"[..])
-        );
+        assert_eq!(message.header("h").map(AsRef::as_ref), Some(&b"v"[..]));
         assert!(message.header("missing").is_none());
     }
 
