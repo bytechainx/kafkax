@@ -17,9 +17,9 @@ use crate::message::{Delivery, PublishRecord};
 /// 一条待提交记录及其调用方回执。
 pub(crate) struct PendingRecord {
     /// 原始发布记录（topic / partition / payload / key / headers）。
-    pub record: PublishRecord,
+    pub(crate) record: PublishRecord,
     /// broker 确认（或失败）后回填 `Delivery` 的通道。
-    pub reply: oneshot::Sender<KafkaResult<Delivery>>,
+    pub(crate) reply: oneshot::Sender<KafkaResult<Delivery>>,
 }
 
 /// 攒批分组键。

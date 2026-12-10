@@ -64,6 +64,7 @@
 
 #![forbid(unsafe_code)]
 #![deny(missing_docs)]
+#![deny(unreachable_pub)]
 #![cfg_attr(
     test,
     allow(
