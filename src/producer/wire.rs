@@ -1,3 +1,5 @@
+//! `wire` 子模块。
+
 // [INPUT]: 依赖 PublishRecord、chrono 和 rskafka。
 // [OUTPUT]: 校验主题并构建 Kafka 线协议记录。
 // [POS]: 把各发布入口的记录转换为底层驱动输入。
