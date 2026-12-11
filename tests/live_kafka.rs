@@ -5,12 +5,12 @@
     clippy::unreachable,
     reason = "集成测试允许使用 unwrap/expect/panic/unreachable 以简化断言"
 )]
-//! live 真连服（kafkax）：需先注入本工作区 `.config/kafkax.env`（禁止跨工作区）。
+//! live 真连服（kafkax）：需先注入本工作区 `.config/kafkax.toml`（禁止跨工作区）。
 //!
 //! 全部用例 `#[ignore]`，默认不跑（CI 行为不变）。显式运行：
 //!
 //! ```bash
-//! set -a; source /home/workspace/bytechainx/.config/kafkax.env; set +a
+//! eval "$(node /home/workspace/bytechainx/scripts/lib/config-file.mjs --shell-export /home/workspace/bytechainx/.config/kafkax.toml)"
 //! CARGO_TARGET_DIR=/home/workspace/bytechainx/.cargo/target \
 //!   cargo test --test live_kafka -- --ignored --test-threads=1
 //! ```

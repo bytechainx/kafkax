@@ -10,7 +10,7 @@
 //! 全部用例 `#[ignore]`，默认不跑（CI 行为不变）。显式运行：
 //!
 //! ```bash
-//! set -a; source /home/workspace/bytechainx/.config/kafkax.env; set +a
+//! eval "$(node /home/workspace/bytechainx/scripts/lib/config-file.mjs --shell-export /home/workspace/bytechainx/.config/kafkax.toml)"
 //! cargo test --test live_kafka_auto_batch -- --ignored --test-threads=1
 //! ```
 //!
