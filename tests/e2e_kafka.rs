@@ -258,8 +258,8 @@ fn assert_manifest_wellformed() {
     assert!(!seen.is_empty(), "清单不得为空");
 }
 
-/// 收尾断言：声明集合与执行集合必须**双向相等**。
-fn assert_coverage_complete() {
+/// 覆盖断言通过后返回已执行的公开条目数。
+fn assert_coverage_complete() -> usize {
     let declared: BTreeSet<(&str, &str)> = E2E_MANIFEST.iter().copied().collect();
     let executed = cover::executed();
 
@@ -276,17 +276,7 @@ fn assert_coverage_complete() {
         "以下 {} 条执行未登记在清单：{ghost:?}",
         ghost.len()
     );
-    #[expect(
-        clippy::print_stderr,
-        reason = "E2E 覆盖验收完成时向 stderr 输出汇总计数"
-    )]
-    {
-        eprintln!(
-            "E2E 覆盖：{}/{} 条公开条目全部执行（kafkax）",
-            executed.len(),
-            declared.len()
-        );
-    }
+    executed.len()
 }
 
 /// 进程内唯一的资源名：`<前缀>_<pid>_<纳秒>`。
@@ -1508,5 +1498,6 @@ async fn e2e_kafka_all_public_api() {
     phase_value_types().await;
     let env_config = phase_config_plane();
     phase_service_plane(&env_config).await;
-    assert_coverage_complete();
+    let covered = assert_coverage_complete();
+    eprintln!("E2E 覆盖：{covered}/{covered} 条公开条目全部执行（kafkax）");
 }

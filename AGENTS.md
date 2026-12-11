@@ -8,7 +8,7 @@
 
 ## 技术栈
 
-- Rust edition 2021（rust-version 1.85）
+- Rust edition 2021（rust-version 1.88）
 - 关键依赖：`rskafka`、`tokio`、`bytes`、`rustls` / `rustls-pemfile` / `webpki-roots`、`serde`、`thiserror`、`toml`、`tracing`、`futures-core` / `futures-util`、`chrono`、`url`
 - 不依赖内部框架/私有 crate，零内部耦合，仅使用 crates.io 公开依赖
 
@@ -21,7 +21,8 @@ src/
 ├── error_map.rs      # map_kafka_error：rskafka 错误 → KafkaError 映射
 ├── config.rs         # KafkaConfig + KafkaConfigBuilder + from_env/from_toml + validate
 ├── pool.rs           # KafkaPool / KafkaHealth / KafkaPoolStats
-├── producer.rs       # KafkaProducer::publish（等待 broker 确认）
+├── producer.rs       # KafkaProducer 句柄与生产者模块入口
+├── producer/         # 单条发布、显式批量、自动攒批、投递与记录编码
 ├── consumer.rs       # KafkaConsumer + ConsumerConfig（显式分区 + 起始 offset）
 ├── message.rs        # KafkaMessage / PublishRecord / Delivery + partition_for_key + bus_id 编解码
 ├── offset.rs         # OffsetCommitStore / MemoryOffsetStore / FileOffsetStore（原子写入）
