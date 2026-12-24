@@ -47,6 +47,17 @@
   rustc 1.88，原声明值不可满足。同时入库 `Cargo.lock` 并新增 `deny.toml`
   （供应链可重现，见组织基线 `R-SEC-009` / `R-DEP-005`）。
 
+## [0.1.4] - 2026-12-24
+
+### 新增
+
+- 新增 `RecordTimestampNs` 与生产记录显式时间戳；Kafka record 仍使用毫秒，可选择通过 header 保留完整纳秒值（`f4be0c0`）。
+
+### 维护
+
+- 拆分 producer 实现并对齐 lint 基线（`153b4e7`）。
+- E2E 配置移除 loopback 与 `SASL_PLAINTEXT` 硬编码，补充本机配置注入文档，并升级 CI（`2ce3e3f`、`b55f51a`）；库的 TOML 仍不接受凭据字段。
+
 ## [0.1.3] - 2026-09-23
 
 ### 修正
