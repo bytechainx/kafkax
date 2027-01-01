@@ -38,10 +38,7 @@ fn toml_secret_error_never_echoes_value() {
     assert!(matches!(error, KafkaError::Config(_)), "{error}");
     let message = error.to_string();
     assert!(!message.contains(secret), "错误消息回显了凭据: {message}");
-    assert!(
-        !message.contains("word-specials"),
-        "错误消息含片段: {message}"
-    );
+    assert!(!message.contains("word-specials"), "错误消息含片段: {message}");
 
     let username = "brokers = \"127.0.0.1:9092\"\nsasl_username = \"admin\"\n";
     let error = KafkaConfig::from_toml(username).expect_err("用户名同样禁入 TOML");
@@ -58,10 +55,7 @@ fn broker_userinfo_is_rejected_and_redacted() {
     let text = format!("{config:?}");
     assert!(!text.contains("embedded-user"), "Debug 泄露用户名: {text}");
     assert!(!text.contains("embedded-secret"), "Debug 泄露密码: {text}");
-    assert!(
-        text.contains("<redacted-userinfo>"),
-        "应出现脱敏占位: {text}"
-    );
+    assert!(text.contains("<redacted-userinfo>"), "应出现脱敏占位: {text}");
 }
 
 /// 边界：TOML 时长 nanos 越界（10^9）必须失败，而 `999_999_999` 合法。
@@ -75,10 +69,7 @@ fn duration_nanos_out_of_range_is_rejected() {
     let at_bound =
         "brokers = \"127.0.0.1:9092\"\nconnect_timeout = { secs = 1, nanos = 999999999 }\n";
     let config = KafkaConfig::from_toml(at_bound).expect("上界合法");
-    assert_eq!(
-        config.connect_timeout,
-        Duration::from_secs(1) + Duration::from_nanos(999_999_999)
-    );
+    assert_eq!(config.connect_timeout, Duration::from_secs(1) + Duration::from_nanos(999_999_999));
 }
 
 /// 边界：全分隔符 brokers 无有效地址必须失败；IPv6 回环允许明文。
@@ -107,11 +98,7 @@ fn partition_for_key_and_bus_id_boundaries() {
     let long_key = vec![b'k'; 100_000];
     let partition = partition_for_key(&long_key, 7);
     assert!((0..7).contains(&partition), "越界: {partition}");
-    assert_eq!(
-        partition,
-        partition_for_key(&long_key, 7),
-        "同一 key 必须稳定"
-    );
+    assert_eq!(partition, partition_for_key(&long_key, 7), "同一 key 必须稳定");
 
     let id = encode_bus_id("a/b/c", -1, 0);
     assert_eq!(id, "a/b/c/-1/0");
@@ -150,15 +137,11 @@ async fn publish_shape_rejected_before_broker_io() {
     let producer = pool.producer();
 
     assert!(matches!(
-        producer
-            .publish(PublishRecord::payload("orders", -1, Bytes::new()))
-            .await,
+        producer.publish(PublishRecord::payload("orders", -1, Bytes::new())).await,
         Err(KafkaError::Config(_))
     ));
     assert!(matches!(
-        producer
-            .publish(PublishRecord::payload("\t ", 0, Bytes::new()))
-            .await,
+        producer.publish(PublishRecord::payload("\t ", 0, Bytes::new())).await,
         Err(KafkaError::Config(_))
     ));
 }
@@ -180,10 +163,7 @@ fn toml_error_never_echoes_credential_value() {
     for text in cases {
         let error = KafkaConfig::from_toml(text).expect_err("非法 TOML 必须失败");
         let message = error.to_string();
-        assert!(
-            !message.contains("aidd-secret-probe"),
-            "错误消息回显了凭据片段: {message}"
-        );
+        assert!(!message.contains("aidd-secret-probe"), "错误消息回显了凭据片段: {message}");
         assert!(
             !message.contains("2 |") && !message.contains('^'),
             "错误消息仍带源码片段: {message}"
@@ -192,9 +172,7 @@ fn toml_error_never_echoes_credential_value() {
 
     // 定位信息必须保留（否则等于牺牲可诊断性换安全）。
     let text = cases[0];
-    let message = KafkaConfig::from_toml(text)
-        .expect_err("非法 TOML 必须失败")
-        .to_string();
+    let message = KafkaConfig::from_toml(text).expect_err("非法 TOML 必须失败").to_string();
     assert!(message.contains("第 2 行"), "应保留行号定位信息: {message}");
 }
 

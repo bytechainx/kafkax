@@ -175,10 +175,7 @@ impl PublishRecord {
     /// 显式设置记录时间戳，并按需在 headers 中附带 [`HEADER_RECORD_TIMESTAMP_NS`]
     /// 完整纳秒字符串。
     #[must_use]
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "既有公开 API 签名保持向后兼容"
-    )]
+    #[expect(clippy::fn_params_excessive_bools, reason = "既有公开 API 签名保持向后兼容")]
     pub fn with_timestamp_ns(
         mut self,
         timestamp: RecordTimestampNs,
@@ -313,11 +310,7 @@ mod tests {
                     expected,
                     "key={key:?} partitions={partitions}"
                 );
-                assert_eq!(
-                    partition_for_key(key, partitions),
-                    expected,
-                    "重复调用必须稳定"
-                );
+                assert_eq!(partition_for_key(key, partitions), expected, "重复调用必须稳定");
             }
         }
     }
@@ -339,10 +332,7 @@ mod tests {
             .header("trace-id", Bytes::from_static(b"1"));
         assert_eq!(record.partition, 1);
         assert_eq!(record.key.as_ref().map(AsRef::as_ref), Some(&b"k"[..]));
-        assert_eq!(
-            record.headers.get("trace-id").map(AsRef::as_ref),
-            Some(&b"1"[..])
-        );
+        assert_eq!(record.headers.get("trace-id").map(AsRef::as_ref), Some(&b"1"[..]));
     }
 
     /// tombstone 必须能与「空载荷」区分——这正是把 `payload` 改为 `Option<Bytes>` 的原因。
@@ -373,10 +363,7 @@ mod tests {
         assert!(empty_value.payload.is_some());
         assert_ne!(tombstone.payload, empty_value.payload);
 
-        assert_eq!(
-            message(Some(Bytes::from_static(b"x"))).payload_bytes(),
-            b"x"
-        );
+        assert_eq!(message(Some(Bytes::from_static(b"x"))).payload_bytes(), b"x");
     }
 
     #[test]
@@ -414,10 +401,7 @@ mod tests {
         assert_eq!(RecordTimestampNs::new(-1).to_millis_floor(), -1);
         assert_eq!(RecordTimestampNs::new(-999_999).to_millis_exact(), None);
         assert_eq!(RecordTimestampNs::new(-999_999).to_millis_floor(), -1);
-        assert_eq!(
-            RecordTimestampNs::new(-1_000_000).to_millis_exact(),
-            Some(-1)
-        );
+        assert_eq!(RecordTimestampNs::new(-1_000_000).to_millis_exact(), Some(-1));
         assert_eq!(RecordTimestampNs::new(-1_000_000).to_millis_floor(), -1);
         assert_eq!(RecordTimestampNs::new(-1_000_001).to_millis_exact(), None);
         assert_eq!(RecordTimestampNs::new(-1_000_001).to_millis_floor(), -2);
@@ -426,15 +410,9 @@ mod tests {
 
         // 极值不溢出
         assert_eq!(RecordTimestampNs::new(i64::MIN).to_millis_exact(), None);
-        assert_eq!(
-            RecordTimestampNs::new(i64::MIN).to_millis_floor(),
-            -9_223_372_036_855
-        );
+        assert_eq!(RecordTimestampNs::new(i64::MIN).to_millis_floor(), -9_223_372_036_855);
         assert_eq!(RecordTimestampNs::new(i64::MAX).to_millis_exact(), None);
-        assert_eq!(
-            RecordTimestampNs::new(i64::MAX).to_millis_floor(),
-            9_223_372_036_854
-        );
+        assert_eq!(RecordTimestampNs::new(i64::MAX).to_millis_floor(), 9_223_372_036_854);
 
         assert!(RecordTimestampNs::new(-1) < RecordTimestampNs::new(0));
         assert!(RecordTimestampNs::new(0) < RecordTimestampNs::new(1));
@@ -447,27 +425,16 @@ mod tests {
             .header("trace-id", Bytes::from_static(b"abc"))
             .with_timestamp(ts);
         assert_eq!(without_header.timestamp, Some(ts));
-        assert!(!without_header
-            .headers
-            .contains_key(HEADER_RECORD_TIMESTAMP_NS));
-        assert_eq!(
-            without_header.headers.get("trace-id").map(Bytes::as_ref),
-            Some(&b"abc"[..])
-        );
+        assert!(!without_header.headers.contains_key(HEADER_RECORD_TIMESTAMP_NS));
+        assert_eq!(without_header.headers.get("trace-id").map(Bytes::as_ref), Some(&b"abc"[..]));
 
         let with_header = PublishRecord::payload("t", 0, Bytes::from_static(b"p"))
             .header("trace-id", Bytes::from_static(b"abc"))
             .with_timestamp_and_ns_header(ts);
         assert_eq!(with_header.timestamp, Some(ts));
+        assert_eq!(with_header.headers.get("trace-id").map(Bytes::as_ref), Some(&b"abc"[..]));
         assert_eq!(
-            with_header.headers.get("trace-id").map(Bytes::as_ref),
-            Some(&b"abc"[..])
-        );
-        assert_eq!(
-            with_header
-                .headers
-                .get(HEADER_RECORD_TIMESTAMP_NS)
-                .map(Bytes::as_ref),
+            with_header.headers.get(HEADER_RECORD_TIMESTAMP_NS).map(Bytes::as_ref),
             Some(b"-1700000000123456".as_slice())
         );
 

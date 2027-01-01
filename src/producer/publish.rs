@@ -28,9 +28,7 @@ impl KafkaProducer {
     ///
     /// topic 为空、partition 为负、连接池已关闭、投递超时或 broker 返回错误。
     pub async fn publish(&self, record: PublishRecord) -> KafkaResult<Delivery> {
-        self.pool
-            .ensure_open()
-            .map_err(|error| record_if_closed(&self.pool, error))?;
+        self.pool.ensure_open().map_err(|error| record_if_closed(&self.pool, error))?;
         validate_publish_topic(&record.topic)?;
         if record.partition < 0 {
             return Err(KafkaError::Config("partition 不能为负".into()));
@@ -40,18 +38,12 @@ impl KafkaProducer {
         if let Some(batcher) = self.pool.batch_state() {
             return publish_batched(&self.pool, record, batcher).await;
         }
-        let client = match self
-            .pool
-            .partition_client(&record.topic, record.partition)
-            .await
-        {
+        let client = match self.pool.partition_client(&record.topic, record.partition).await {
             Ok(client) => client,
             Err(error) => return Err(record_if_closed(&self.pool, error)),
         };
-        let _operation = self
-            .pool
-            .start_operation()
-            .map_err(|error| record_if_closed(&self.pool, error))?;
+        let _operation =
+            self.pool.start_operation().map_err(|error| record_if_closed(&self.pool, error))?;
         let shutdown = self.pool.shutdown_receiver();
         let wire = build_wire_record(&record, Utc::now())?;
         let delivery_timeout = self.pool.config().delivery_timeout;
@@ -86,8 +78,7 @@ impl KafkaProducer {
         partition: i32,
         payload: Bytes,
     ) -> KafkaResult<Delivery> {
-        self.publish(PublishRecord::payload(topic, partition, payload))
-            .await
+        self.publish(PublishRecord::payload(topic, partition, payload)).await
     }
 
     /// 带 key 发布到指定分区（可用 [`partition_for_key`](crate::partition_for_key) 选分区）。
@@ -102,8 +93,7 @@ impl KafkaProducer {
         key: Bytes,
         payload: Bytes,
     ) -> KafkaResult<Delivery> {
-        self.publish(PublishRecord::payload(topic, partition, payload).with_key(key))
-            .await
+        self.publish(PublishRecord::payload(topic, partition, payload).with_key(key)).await
     }
 
     /// 携带显式 [`RecordTimestampNs`] 发布记录并等待 broker 确认。
@@ -115,17 +105,13 @@ impl KafkaProducer {
     /// # Errors
     ///
     /// 与 [`KafkaProducer::publish`] 相同。
-    #[expect(
-        clippy::fn_params_excessive_bools,
-        reason = "既有公开 API 签名保持向后兼容"
-    )]
+    #[expect(clippy::fn_params_excessive_bools, reason = "既有公开 API 签名保持向后兼容")]
     pub async fn publish_with_timestamp(
         &self,
         record: PublishRecord,
         timestamp: RecordTimestampNs,
         include_ns_header: bool,
     ) -> KafkaResult<Delivery> {
-        self.publish(record.with_timestamp_ns(timestamp, include_ns_header))
-            .await
+        self.publish(record.with_timestamp_ns(timestamp, include_ns_header)).await
     }
 }

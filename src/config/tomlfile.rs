@@ -23,10 +23,7 @@ impl KafkaConfig {
     pub fn from_toml(text: &str) -> KafkaResult<Self> {
         reject_secret_keys_in_toml(text)?;
         let config: Self = toml::from_str(text).map_err(|error| {
-            KafkaError::Config(format!(
-                "TOML 配置非法: {}",
-                toml_error_summary(text, &error)
-            ))
+            KafkaError::Config(format!("TOML 配置非法: {}", toml_error_summary(text, &error)))
         })?;
         config.validate()?;
         Ok(config)
@@ -43,24 +40,14 @@ fn toml_error_summary(text: &str, error: &toml::de::Error) -> String {
     let Some(span) = error.span() else {
         return error.message().to_string();
     };
-    let line = text
-        .get(..span.start)
-        .map_or(1, |head| head.matches('\n').count() + 1);
-    format!(
-        "{}（第 {line} 行，字节区间 {}..{}）",
-        error.message(),
-        span.start,
-        span.end
-    )
+    let line = text.get(..span.start).map_or(1, |head| head.matches('\n').count() + 1);
+    format!("{}（第 {line} 行，字节区间 {}..{}）", error.message(), span.start, span.end)
 }
 
 /// 拒绝 TOML 中的凭据字段，避免明文入库。
 fn reject_secret_keys_in_toml(text: &str) -> KafkaResult<()> {
     let value: toml::Value = toml::from_str(text).map_err(|error| {
-        KafkaError::Config(format!(
-            "TOML 解析失败: {}",
-            toml_error_summary(text, &error)
-        ))
+        KafkaError::Config(format!("TOML 解析失败: {}", toml_error_summary(text, &error)))
     })?;
     let Some(table) = value.as_table() else {
         return Err(KafkaError::Config("TOML 根必须为表".into()));

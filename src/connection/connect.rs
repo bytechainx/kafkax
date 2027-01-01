@@ -78,14 +78,10 @@ impl KafkaPool {
                 password.to_owned(),
             )));
         } else if config.sasl_mechanism.is_some() {
-            return Err(KafkaError::Config(
-                "SASL 机制已设置但缺少 username/password".into(),
-            ));
+            return Err(KafkaError::Config("SASL 机制已设置但缺少 username/password".into()));
         }
-        let client = builder
-            .build()
-            .await
-            .map_err(|error| map_kafka_error("kafkax connect", error))?;
+        let client =
+            builder.build().await.map_err(|error| map_kafka_error("kafkax connect", error))?;
         tracing::debug!(
             protocol = config.security_protocol(),
             client_id = %config.client_id,
@@ -158,9 +154,8 @@ async fn build_tls_config(ca_file: Option<PathBuf>) -> KafkaResult<Arc<rustls::C
                     .map_err(|error| KafkaError::Config(format!("TLS CA 证书无效: {error}")))?;
             }
         }
-        let tls = rustls::ClientConfig::builder()
-            .with_root_certificates(roots)
-            .with_no_client_auth();
+        let tls =
+            rustls::ClientConfig::builder().with_root_certificates(roots).with_no_client_auth();
         Ok(Arc::new(tls))
     })
     .await
@@ -174,9 +169,7 @@ mod tests {
     /// 验证无 CA 文件时 `build_tls_config` 可正常构造 `ClientConfig`。
     #[tokio::test]
     async fn build_tls_config_without_ca_succeeds() {
-        let config = build_tls_config(None)
-            .await
-            .expect("无 CA 文件的 TLS 配置应构造成功");
+        let config = build_tls_config(None).await.expect("无 CA 文件的 TLS 配置应构造成功");
         // rustls ClientConfig 内部字段不公开；验证 Arc 引用计数与类型正确性
         assert!(Arc::strong_count(&config) >= 1);
     }

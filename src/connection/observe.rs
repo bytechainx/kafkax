@@ -50,10 +50,9 @@ impl KafkaPool {
         match self.health_check().await {
             Ok(health) => Ok(health),
             Err(error) if matches!(error, KafkaError::Closed(_)) => Err(error),
-            Err(error) => Ok(KafkaHealth {
-                ready: false,
-                detail: format!("{}: {error}", error.kind()),
-            }),
+            Err(error) => {
+                Ok(KafkaHealth { ready: false, detail: format!("{}: {error}", error.kind()) })
+            }
         }
     }
 
@@ -76,10 +75,9 @@ impl KafkaPool {
         match result {
             Err(_) => Err(KafkaError::Timeout("list_topics 超时".into())),
             Ok(Err(error)) => Err(map_kafka_error("kafkax list_topics", error)),
-            Ok(Ok(topics)) => Ok(KafkaHealth {
-                ready: true,
-                detail: format!("topics={}", topics.len()),
-            }),
+            Ok(Ok(topics)) => {
+                Ok(KafkaHealth { ready: true, detail: format!("topics={}", topics.len()) })
+            }
         }
     }
 

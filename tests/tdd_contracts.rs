@@ -73,9 +73,7 @@ impl Drop for EnvRestore {
 /// 入口 `KafkaConfig::from_env`：环境变量覆盖默认值，且凭据在 Debug 中脱敏。
 #[test]
 fn from_env_overlays_brokers_and_sasl() {
-    let _lock = ENV_LOCK
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
+    let _lock = ENV_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     let _restore = EnvRestore(ENV_KEYS.map(std::env::var_os));
     for key in ENV_KEYS {
         std::env::remove_var(key);
@@ -92,10 +90,7 @@ fn from_env_overlays_brokers_and_sasl() {
     assert_eq!(config.brokers, "127.0.0.1:9092");
     assert_eq!(config.client_id, "kafkax-tdd");
     assert_eq!(config.security_protocol(), "SASL_PLAINTEXT");
-    assert!(
-        !format!("{config:?}").contains("tdd-secret-value"),
-        "密码不得出现在 Debug 输出"
-    );
+    assert!(!format!("{config:?}").contains("tdd-secret-value"), "密码不得出现在 Debug 输出");
 }
 
 /// 入口 `KafkaConfig::from_toml`：解析合法 TOML，并拒绝承载凭据的 TOML。
@@ -112,19 +107,13 @@ fn from_toml_parses_fields_and_rejects_secrets() {
         "brokers = \"127.0.0.1:9092\"\nsasl_password = \"tdd-secret-value\"\n",
     )
     .expect_err("TOML 承载凭据必须被拒绝");
-    assert!(
-        !error.to_string().contains("tdd-secret-value"),
-        "错误消息不得回显密码"
-    );
+    assert!(!error.to_string().contains("tdd-secret-value"), "错误消息不得回显密码");
 }
 
 /// 入口 `KafkaConfig::validate`：fail-closed 矩阵（远程明文 / CA 未启 TLS / 零超时）。
 #[test]
 fn validate_fail_closed_matrix() {
-    assert!(
-        KafkaConfig::default().validate().is_ok(),
-        "默认配置必须合法"
-    );
+    assert!(KafkaConfig::default().validate().is_ok(), "默认配置必须合法");
 
     let mut remote_plain = KafkaConfig::default();
     remote_plain.brokers = "broker.example.com:9092".into();
@@ -168,11 +157,7 @@ async fn producer_handle_is_wired_to_pool() {
     let producer = pool.producer();
 
     let error = producer
-        .publish(PublishRecord::payload(
-            "tdd-topic",
-            0,
-            Bytes::from_static(b"x"),
-        ))
+        .publish(PublishRecord::payload("tdd-topic", 0, Bytes::from_static(b"x")))
         .await
         .expect_err("未连接的池不得发布成功");
     assert!(matches!(error, KafkaError::Connection(_)), "{error}");
@@ -212,24 +197,15 @@ async fn ensure_topic_validates_shape_before_io() {
     let pool = KafkaPool::new(KafkaConfig::default()).expect("默认配置合法");
 
     assert!(
-        matches!(
-            pool.ensure_topic("tdd-topic", 0, 1).await,
-            Err(KafkaError::Config(_))
-        ),
+        matches!(pool.ensure_topic("tdd-topic", 0, 1).await, Err(KafkaError::Config(_))),
         "partitions 必须大于零"
     );
     assert!(
-        matches!(
-            pool.ensure_topic("tdd-topic", 1, 0).await,
-            Err(KafkaError::Config(_))
-        ),
+        matches!(pool.ensure_topic("tdd-topic", 1, 0).await, Err(KafkaError::Config(_))),
         "replication 必须大于零"
     );
     assert!(
-        matches!(
-            pool.ensure_topic("tdd-topic", 1, 1).await,
-            Err(KafkaError::Connection(_))
-        ),
+        matches!(pool.ensure_topic("tdd-topic", 1, 1).await, Err(KafkaError::Connection(_))),
         "形状合法但未连接必须返回 Connection"
     );
 }
@@ -255,11 +231,7 @@ async fn health_check_is_strict_and_health_is_tolerant() {
     );
     let health = pool.health().await.expect("health 对未连接不报错");
     assert!(!health.ready, "未连接不得标记 ready");
-    assert!(
-        health.detail.contains("connection"),
-        "detail 应含分类摘要: {}",
-        health.detail
-    );
+    assert!(health.detail.contains("connection"), "detail 应含分类摘要: {}", health.detail);
 }
 
 /// 入口 `KafkaProducer::publish`：关闭后的池立即取消发布并计入取消。
@@ -282,19 +254,14 @@ async fn publish_after_close_reports_closed() {
 #[tokio::test]
 async fn at_least_once_commits_next_offset_and_rejects_bad_shape() {
     let store = MemoryOffsetStore::new().shared();
-    store
-        .commit("tdd-topic", 0, 7)
-        .await
-        .expect("提交已处理 offset");
+    store.commit("tdd-topic", 0, 7).await.expect("提交已处理 offset");
     assert_eq!(
         store.committed("tdd-topic", 0).await.expect("读取位点"),
         Some(8),
         "提交 offset=7 后下一次应读 8"
     );
     assert_eq!(
-        resolve_start_offset(store.as_ref(), "tdd-topic", 0)
-            .await
-            .expect("解析起点"),
+        resolve_start_offset(store.as_ref(), "tdd-topic", 0).await.expect("解析起点"),
         Some(8)
     );
 
@@ -351,10 +318,7 @@ fn is_retryable_classification_is_exhaustive() {
 async fn publish_batch_checks_shape_before_io() {
     let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
     let producer = pool.producer();
-    assert_eq!(
-        producer.publish_batch(Vec::new()).await.unwrap(),
-        Vec::new()
-    );
+    assert_eq!(producer.publish_batch(Vec::new()).await.unwrap(), Vec::new());
     // 两个非法分组均排在合法分组之后，绕过预校验就会先尝试 I/O。
     for (topic, partition) in [("\u{3000}", 0), ("z-orders", -1)] {
         let records = vec![
@@ -362,18 +326,12 @@ async fn publish_batch_checks_shape_before_io() {
             PublishRecord::payload(topic, partition, Bytes::new()),
         ];
         assert!(
-            matches!(
-                producer.publish_batch(records).await,
-                Err(KafkaError::Config(_))
-            ),
+            matches!(producer.publish_batch(records).await, Err(KafkaError::Config(_))),
             "批校验必须先于 I/O（topic={topic:?}，partition={partition}）"
         );
     }
     pool.close(Duration::from_secs(1)).await.unwrap();
-    assert!(matches!(
-        producer.publish_batch(Vec::new()).await,
-        Err(KafkaError::Closed(_))
-    ));
+    assert!(matches!(producer.publish_batch(Vec::new()).await, Err(KafkaError::Closed(_))));
 }
 
 #[tokio::test]
@@ -385,30 +343,17 @@ async fn delete_records_checks_shape_before_io() {
             Err(KafkaError::Config(_))
         ));
     }
-    assert!(matches!(
-        pool.delete_records("orders", 0, 0).await,
-        Err(KafkaError::Connection(_))
-    ));
+    assert!(matches!(pool.delete_records("orders", 0, 0).await, Err(KafkaError::Connection(_))));
     assert_eq!(pool.stats().records_deleted, 0);
 }
 
 #[test]
 fn auto_batch_accepts_inclusive_limit() {
-    let build = |count, wait| {
-        KafkaConfig::builder()
-            .batch_max_records(count)
-            .batch_max_wait(wait)
-            .build()
-    };
+    let build =
+        |count, wait| KafkaConfig::builder().batch_max_records(count).batch_max_wait(wait).build();
     let positive = Duration::from_millis(1);
     assert!(build(0, Duration::ZERO).is_ok());
     assert!(build(HARD_MAX_BATCH_RECORDS, positive).is_ok());
-    assert!(matches!(
-        build(HARD_MAX_BATCH_RECORDS + 1, positive),
-        Err(KafkaError::Config(_))
-    ));
-    assert!(matches!(
-        build(1, Duration::ZERO),
-        Err(KafkaError::Config(_))
-    ));
+    assert!(matches!(build(HARD_MAX_BATCH_RECORDS + 1, positive), Err(KafkaError::Config(_))));
+    assert!(matches!(build(1, Duration::ZERO), Err(KafkaError::Config(_))));
 }

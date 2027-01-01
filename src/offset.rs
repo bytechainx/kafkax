@@ -72,9 +72,7 @@ impl MemoryOffsetStore {
             return Err(KafkaError::Config("next offset 不能为负".into()));
         }
         let mut guard = self.inner.lock().await;
-        let entry = guard
-            .entry((topic.to_string(), partition))
-            .or_insert(next_offset);
+        let entry = guard.entry((topic.to_string(), partition)).or_insert(next_offset);
         *entry = (*entry).max(next_offset);
         Ok(())
     }
@@ -122,10 +120,7 @@ impl FileOffsetStore {
     /// 绑定文件路径（首次提交时按需创建父目录）。
     #[must_use]
     pub fn new(path: impl Into<PathBuf>) -> Self {
-        Self {
-            path: path.into(),
-            lock: Arc::new(Mutex::new(())),
-        }
+        Self { path: path.into(), lock: Arc::new(Mutex::new(())) }
     }
 
     /// 文件路径。
@@ -181,10 +176,8 @@ impl FileOffsetStore {
         file.write_all(body.as_bytes()).map_err(KafkaError::Io)?;
         file.sync_all().map_err(KafkaError::Io)?;
         std::fs::rename(&tmp, path).map_err(KafkaError::Io)?;
-        let parent = path
-            .parent()
-            .filter(|parent| !parent.as_os_str().is_empty())
-            .unwrap_or(Path::new("."));
+        let parent =
+            path.parent().filter(|parent| !parent.as_os_str().is_empty()).unwrap_or(Path::new("."));
         OpenOptions::new()
             .read(true)
             .open(parent)
@@ -243,9 +236,7 @@ fn next_offset_of(offset: i64) -> KafkaResult<i64> {
     if offset < 0 {
         return Err(KafkaError::Config("commit offset 不能为负".into()));
     }
-    offset
-        .checked_add(1)
-        .ok_or_else(|| KafkaError::Config("commit offset 溢出 i64".into()))
+    offset.checked_add(1).ok_or_else(|| KafkaError::Config("commit offset 溢出 i64".into()))
 }
 
 /// 解析 TSV 字段。
@@ -255,9 +246,7 @@ where
 {
     let raw =
         value.ok_or_else(|| KafkaError::Config(format!("offset 行 {lineno}: 缺少 {name}")))?;
-    raw.trim()
-        .parse()
-        .map_err(|_| KafkaError::Config(format!("offset 行 {lineno}: {name} 非法")))
+    raw.trim().parse().map_err(|_| KafkaError::Config(format!("offset 行 {lineno}: {name} 非法")))
 }
 
 #[cfg(test)]
@@ -303,22 +292,13 @@ mod tests {
         let path = dir.join("offsets.tsv");
         let store = FileOffsetStore::new(&path);
         store.commit("orders", 2, 99).await.expect("提交文件位点");
-        assert_eq!(
-            store.committed("orders", 2).await.expect("读取文件位点"),
-            Some(100)
-        );
+        assert_eq!(store.committed("orders", 2).await.expect("读取文件位点"), Some(100));
 
         // 重新打开可读到，且落后提交不回退
         let reopened = FileOffsetStore::new(&path);
-        assert_eq!(
-            reopened.committed("orders", 2).await.expect("重开读取"),
-            Some(100)
-        );
+        assert_eq!(reopened.committed("orders", 2).await.expect("重开读取"), Some(100));
         reopened.commit("orders", 2, 10).await.expect("旧位点幂等");
-        assert_eq!(
-            reopened.committed("orders", 2).await.expect("读取文件位点"),
-            Some(100)
-        );
+        assert_eq!(reopened.committed("orders", 2).await.expect("读取文件位点"), Some(100));
 
         // 临时文件不残留
         assert!(!path.with_extension("tmp").exists());

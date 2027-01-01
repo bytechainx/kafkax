@@ -62,9 +62,7 @@ impl AtLeastOnceConsumer {
             return Err(KafkaError::Config("at-least-once topic 不能为空".into()));
         }
         if config.partition < 0 {
-            return Err(KafkaError::Config(
-                "at-least-once partition 不能为负".into(),
-            ));
+            return Err(KafkaError::Config("at-least-once partition 不能为负".into()));
         }
         let topic = config.topic.clone();
         let partition = config.partition;
@@ -179,9 +177,7 @@ impl AtLeastOnceConsumer {
             .pending
             .clone()
             .ok_or_else(|| KafkaError::Config("无 pending 消息可 ack".into()))?;
-        self.store
-            .commit(&message.topic, message.partition, message.offset)
-            .await?;
+        self.store.commit(&message.topic, message.partition, message.offset).await?;
         self.pending = None;
         Ok(())
     }
@@ -261,10 +257,7 @@ mod tests {
     #[tokio::test]
     async fn ack_advances_committed_offset() {
         let store = MemoryOffsetStore::new().shared();
-        assert!(resolve_start_offset(store.as_ref(), "t", 0)
-            .await
-            .expect("读取")
-            .is_none());
+        assert!(resolve_start_offset(store.as_ref(), "t", 0).await.expect("读取").is_none());
         let store_dyn: Arc<dyn OffsetCommitStore> = Arc::<MemoryOffsetStore>::clone(&store);
         let mut consumer =
             AtLeastOnceConsumer::for_unit_test(store_dyn, "orders", 0, Some(sample_message(7)));
@@ -272,12 +265,7 @@ mod tests {
         consumer.ack().await.expect("ack");
         assert!(consumer.pending().is_none());
         assert_eq!(store.committed("orders", 0).await.expect("读取"), Some(8));
-        assert_eq!(
-            resolve_start_offset(store.as_ref(), "orders", 0)
-                .await
-                .expect("解析"),
-            Some(8)
-        );
+        assert_eq!(resolve_start_offset(store.as_ref(), "orders", 0).await.expect("解析"), Some(8));
     }
 
     #[tokio::test]
@@ -288,10 +276,7 @@ mod tests {
             AtLeastOnceConsumer::for_unit_test(store_dyn, "orders", 0, Some(sample_message(9)));
         consumer.nack_keep_pending();
         assert!(!consumer.is_terminated());
-        assert_eq!(
-            consumer.recv().await.expect("有结果").expect("成功").offset,
-            9
-        );
+        assert_eq!(consumer.recv().await.expect("有结果").expect("成功").offset, 9);
         assert!(store.committed("orders", 0).await.expect("读取").is_none());
     }
 
@@ -310,15 +295,9 @@ mod tests {
             consumer.recv().await.expect("有结果").expect_err("已终止"),
             KafkaError::Closed(_)
         ));
+        assert!(matches!(consumer.ack().await.expect_err("已终止"), KafkaError::Closed(_)));
         assert!(matches!(
-            consumer.ack().await.expect_err("已终止"),
-            KafkaError::Closed(_)
-        ));
-        assert!(matches!(
-            consumer
-                .recv_timeout(Duration::from_millis(10))
-                .await
-                .expect_err("已终止"),
+            consumer.recv_timeout(Duration::from_millis(10)).await.expect_err("已终止"),
             KafkaError::Closed(_)
         ));
     }

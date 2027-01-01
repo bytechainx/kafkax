@@ -34,9 +34,7 @@ impl KafkaProducer {
     /// 不能假设「整批要么全成要么全不成」。broker 必须为每条记录各回
     /// 一个 offset，数量不符视为协议异常。
     pub async fn publish_batch(&self, records: Vec<PublishRecord>) -> KafkaResult<Vec<Delivery>> {
-        self.pool
-            .ensure_open()
-            .map_err(|error| record_if_closed(&self.pool, error))?;
+        self.pool.ensure_open().map_err(|error| record_if_closed(&self.pool, error))?;
         if records.is_empty() {
             return Ok(Vec::new());
         }
@@ -49,29 +47,18 @@ impl KafkaProducer {
         // 按 (topic, partition) 分组，记录原始下标以便按输入序回填 Delivery。
         let mut groups: BTreeMap<(String, i32), Vec<usize>> = BTreeMap::new();
         for (index, record) in records.iter().enumerate() {
-            groups
-                .entry((record.topic.clone(), record.partition))
-                .or_default()
-                .push(index);
+            groups.entry((record.topic.clone(), record.partition)).or_default().push(index);
         }
         let timestamp = Utc::now();
         let delivery_timeout = self.pool.config().delivery_timeout;
-        let mut deliveries = vec![
-            Delivery {
-                partition: 0,
-                offset: 0
-            };
-            records.len()
-        ];
+        let mut deliveries = vec![Delivery { partition: 0, offset: 0 }; records.len()];
         for ((topic, partition), indices) in groups {
             let client = match self.pool.partition_client(&topic, partition).await {
                 Ok(client) => client,
                 Err(error) => return Err(record_if_closed(&self.pool, error)),
             };
-            let _operation = self
-                .pool
-                .start_operation()
-                .map_err(|error| record_if_closed(&self.pool, error))?;
+            let _operation =
+                self.pool.start_operation().map_err(|error| record_if_closed(&self.pool, error))?;
             let wires = indices
                 .iter()
                 .map(|&index| build_wire_record(&records[index], timestamp))

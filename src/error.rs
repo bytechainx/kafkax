@@ -103,10 +103,7 @@ mod tests {
             KafkaError::Config("x".into()),
             KafkaError::Backend("x".into()),
             KafkaError::Serialization("x".into()),
-            KafkaError::Io(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                "file missing",
-            )),
+            KafkaError::Io(std::io::Error::new(std::io::ErrorKind::NotFound, "file missing")),
             KafkaError::Io(std::io::Error::new(
                 std::io::ErrorKind::PermissionDenied,
                 "access denied",
@@ -154,10 +151,7 @@ mod tests {
         ];
         for kind in permanent_kinds {
             let error = KafkaError::Io(std::io::Error::new(kind, "simulated"));
-            assert!(
-                !error.is_retryable(),
-                "Io({kind:?}) 不应重试——永久性错误重试无意义"
-            );
+            assert!(!error.is_retryable(), "Io({kind:?}) 不应重试——永久性错误重试无意义");
         }
     }
 

@@ -35,15 +35,7 @@ pub(super) async fn publish_batched(
 ) -> KafkaResult<Delivery> {
     let (reply_tx, mut reply_rx) = oneshot::channel();
     let key = (record.topic.clone(), record.partition);
-    batcher
-        .push(
-            key,
-            PendingRecord {
-                record,
-                reply: reply_tx,
-            },
-        )
-        .await;
+    batcher.push(key, PendingRecord { record, reply: reply_tx }).await;
     let config = pool.config();
     let max_records = config.batch_max_records;
     // 本调用方入队时刻起的两个截止：攒批等待窗与投递确认窗。

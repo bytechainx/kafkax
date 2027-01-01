@@ -24,10 +24,8 @@ use kafkax::{ConsumerConfig, KafkaConfig, KafkaError, KafkaPool, PublishRecord};
 
 /// 进程内唯一的 topic 名：`kafkax_live_<pid>_<纳秒>`。
 fn unique_topic() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("系统时间应晚于 UNIX_EPOCH")
-        .as_nanos();
+    let nanos =
+        SystemTime::now().duration_since(UNIX_EPOCH).expect("系统时间应晚于 UNIX_EPOCH").as_nanos();
     format!("kafkax_live_{}_{}", std::process::id(), nanos)
 }
 
@@ -50,18 +48,12 @@ async fn live_kafka_roundtrip() {
 
     // 唯一 topic，收尾必删。
     let topic = unique_topic();
-    pool.ensure_topic(&topic, 1, 1)
-        .await
-        .expect("幂等建主题必须成功");
+    pool.ensure_topic(&topic, 1, 1).await.expect("幂等建主题必须成功");
 
     let payload = b"kafkax-live-roundtrip".to_vec();
     let delivery = pool
         .producer()
-        .publish(PublishRecord::payload(
-            &topic,
-            0,
-            Bytes::from(payload.clone()),
-        ))
+        .publish(PublishRecord::payload(&topic, 0, Bytes::from(payload.clone())))
         .await
         .expect("发布并等待 broker 确认必须成功");
     assert_eq!(delivery.partition, 0, "发布分区应回显目标分区");
@@ -76,11 +68,7 @@ async fn live_kafka_roundtrip() {
         .await
         .expect("拉取不得超时")
         .expect("应取回自己写入的那条消息");
-    assert_eq!(
-        message.payload.as_deref(),
-        Some(payload.as_slice()),
-        "往返载荷必须逐字节一致"
-    );
+    assert_eq!(message.payload.as_deref(), Some(payload.as_slice()), "往返载荷必须逐字节一致");
     assert_eq!(message.offset, delivery.offset, "offset 必须一致");
     assert_eq!(message.bus_id(), format!("{topic}/0/{}", delivery.offset));
     drop(consumer);
@@ -92,9 +80,7 @@ async fn live_kafka_roundtrip() {
     // 清理：删主题（不存在视为幂等成功）。
     pool.delete_topic(&topic).await.expect("删除主题必须成功");
     // close() 收尾（E5）：kafkax 的 close 带 deadline 参数，关闭后不得再接受新请求。
-    pool.close(Duration::from_secs(5))
-        .await
-        .expect("关闭必须成功");
+    pool.close(Duration::from_secs(5)).await.expect("关闭必须成功");
     assert!(pool.is_closed(), "close 后必须处于关闭态");
 }
 
