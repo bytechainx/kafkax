@@ -214,13 +214,7 @@ where
 fn redact_brokers(brokers: &str) -> String {
     brokers
         .split(',')
-        .map(|broker| {
-            if broker.contains('@') {
-                "<redacted-userinfo>"
-            } else {
-                broker.trim()
-            }
-        })
+        .map(|broker| if broker.contains('@') { "<redacted-userinfo>" } else { broker.trim() })
         .collect::<Vec<_>>()
         .join(",")
 }
@@ -249,10 +243,7 @@ mod tests {
     fn debug_redacts_credentials_and_userinfo() {
         let config = KafkaConfig {
             brokers: "kafka://embedded:secret@localhost:9092".into(),
-            ..KafkaConfig::builder()
-                .sasl_plain("admin", "super-secret")
-                .build()
-                .expect("合法")
+            ..KafkaConfig::builder().sasl_plain("admin", "super-secret").build().expect("合法")
         };
         let text = format!("{config:?}");
         assert!(text.contains("***"));
@@ -263,10 +254,8 @@ mod tests {
 
     #[test]
     fn remote_plaintext_is_rejected_but_remote_tls_is_accepted() {
-        let plain = KafkaConfig {
-            brokers: "broker.example.com:9092".into(),
-            ..KafkaConfig::default()
-        };
+        let plain =
+            KafkaConfig { brokers: "broker.example.com:9092".into(), ..KafkaConfig::default() };
         assert!(plain.validate().is_err());
 
         let tls = KafkaConfig {
@@ -349,16 +338,10 @@ connect_timeout = 1500
 
     #[test]
     fn ipv6_loopback_and_separator_only_brokers() {
-        let ipv6 = KafkaConfig {
-            brokers: "[::1]:9092".into(),
-            ..KafkaConfig::default()
-        };
+        let ipv6 = KafkaConfig { brokers: "[::1]:9092".into(), ..KafkaConfig::default() };
         ipv6.validate().expect("IPv6 回环允许明文");
 
-        let separators = KafkaConfig {
-            brokers: " , , ".into(),
-            ..KafkaConfig::default()
-        };
+        let separators = KafkaConfig { brokers: " , , ".into(), ..KafkaConfig::default() };
         assert!(separators.validate().is_err());
     }
 }

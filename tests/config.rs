@@ -32,10 +32,8 @@ fn security_protocol_matrix() {
     let plaintext = KafkaConfig::default();
     assert_eq!(plaintext.security_protocol(), "PLAINTEXT");
 
-    let sasl = KafkaConfig::builder()
-        .sasl_plain("user", "password")
-        .build()
-        .expect("回环 + PLAIN 合法");
+    let sasl =
+        KafkaConfig::builder().sasl_plain("user", "password").build().expect("回环 + PLAIN 合法");
     assert_eq!(sasl.security_protocol(), "SASL_PLAINTEXT");
 
     let sasl_tls = KafkaConfig::builder()
@@ -64,37 +62,16 @@ fn config_with(mutate: impl FnOnce(&mut KafkaConfig)) -> KafkaConfig {
 #[test]
 fn validate_rejects_invalid_shapes() {
     let cases: [(&str, KafkaConfig); 6] = [
-        (
-            "空 brokers",
-            config_with(|config| config.brokers = "  ".into()),
-        ),
-        (
-            "全分隔符 brokers",
-            config_with(|config| config.brokers = " , , ".into()),
-        ),
-        (
-            "零超时",
-            config_with(|config| config.connect_timeout = Duration::ZERO),
-        ),
-        (
-            "零投递超时",
-            config_with(|config| config.delivery_timeout = Duration::ZERO),
-        ),
-        (
-            "空 client_id",
-            config_with(|config| config.client_id = " ".into()),
-        ),
-        (
-            "CA 未启用 TLS",
-            config_with(|config| config.tls_ca_file = Some("/tmp/ca.pem".into())),
-        ),
+        ("空 brokers", config_with(|config| config.brokers = "  ".into())),
+        ("全分隔符 brokers", config_with(|config| config.brokers = " , , ".into())),
+        ("零超时", config_with(|config| config.connect_timeout = Duration::ZERO)),
+        ("零投递超时", config_with(|config| config.delivery_timeout = Duration::ZERO)),
+        ("空 client_id", config_with(|config| config.client_id = " ".into())),
+        ("CA 未启用 TLS", config_with(|config| config.tls_ca_file = Some("/tmp/ca.pem".into()))),
     ];
     for (name, config) in cases {
         let error = config.validate().expect_err(name);
-        assert!(
-            matches!(error, KafkaError::Config(_)),
-            "{name} 应返回 Config 错误"
-        );
+        assert!(matches!(error, KafkaError::Config(_)), "{name} 应返回 Config 错误");
         assert!(!error.is_retryable(), "{name} 不应被标记为可重试");
     }
 }
@@ -104,9 +81,7 @@ fn validate_accepts_loopback_forms_and_rejects_userinfo() {
     config_with(|config| config.brokers = "127.0.0.1:9092, localhost:9093".into())
         .validate()
         .expect("多个回环地址合法");
-    config_with(|config| config.brokers = "[::1]:9092".into())
-        .validate()
-        .expect("IPv6 回环合法");
+    config_with(|config| config.brokers = "[::1]:9092".into()).validate().expect("IPv6 回环合法");
     config_with(|config| config.brokers = "broker.example.com:9093".into())
         .validate()
         .expect_err("远程必须 TLS");
@@ -117,10 +92,7 @@ fn validate_accepts_loopback_forms_and_rejects_userinfo() {
 
 #[test]
 fn validate_rejects_unsupported_sasl_mechanisms() {
-    let mut unknown = KafkaConfig::builder()
-        .sasl_plain("user", "password")
-        .build()
-        .expect("合法");
+    let mut unknown = KafkaConfig::builder().sasl_plain("user", "password").build().expect("合法");
     unknown.sasl_mechanism = Some("SCRAM-SHA-256".into());
     assert!(unknown.validate().is_err(), "仅支持 PLAIN");
 
@@ -130,10 +102,7 @@ fn validate_rejects_unsupported_sasl_mechanisms() {
         .build()
         .expect("合法")
         .tap(|config| config.sasl_mechanism = None);
-    assert!(
-        credentials_without_mechanism.validate().is_err(),
-        "凭据不得被静默忽略"
-    );
+    assert!(credentials_without_mechanism.validate().is_err(), "凭据不得被静默忽略");
 }
 
 /// 链式修改辅助（测试内部使用）。
@@ -201,10 +170,7 @@ operation_timeout = 2500
 
     let password = "brokers = \"127.0.0.1:9092\"\nsasl_password = \"top-secret\"\n";
     let error = KafkaConfig::from_toml(password).expect_err("凭据字段必须被拒绝");
-    assert!(
-        !error.to_string().contains("top-secret"),
-        "错误不得回显密码"
-    );
+    assert!(!error.to_string().contains("top-secret"), "错误不得回显密码");
 
     let username = "brokers = \"127.0.0.1:9092\"\nsasl_username = \"admin\"\n";
     assert!(KafkaConfig::from_toml(username).is_err());
@@ -212,10 +178,7 @@ operation_timeout = 2500
     let unknown = "brokers = \"127.0.0.1:9092\"\nsink_id = \"analytics\"\n";
     assert!(KafkaConfig::from_toml(unknown).is_err());
 
-    assert!(
-        KafkaConfig::from_toml("brokers = ").is_err(),
-        "语法错误必须失败"
-    );
+    assert!(KafkaConfig::from_toml("brokers = ").is_err(), "语法错误必须失败");
     assert!(
         KafkaConfig::from_toml("brokers = \"broker.example.com:9092\"\n").is_err(),
         "TOML 也必须满足远程必须 TLS 的规则"
@@ -259,16 +222,10 @@ fn env_overlay_parses_and_validates() {
     assert_eq!(config.connect_timeout, Duration::from_millis(1500));
     assert_eq!(config.operation_timeout, Duration::from_millis(2500));
     assert_eq!(config.delivery_timeout, Duration::from_millis(3500));
-    assert!(
-        !format!("{config:?}").contains("env-password"),
-        "凭据必须脱敏"
-    );
+    assert!(!format!("{config:?}").contains("env-password"), "凭据必须脱敏");
 
     std::env::set_var(ENV_TLS, "maybe");
-    assert!(matches!(
-        KafkaConfig::from_env(),
-        Err(KafkaError::Config(_))
-    ));
+    assert!(matches!(KafkaConfig::from_env(), Err(KafkaError::Config(_))));
 
     std::env::set_var(ENV_TLS, "true");
     std::env::set_var(ENV_SASL_MECHANISM, "none");
@@ -281,16 +238,10 @@ fn env_overlay_parses_and_validates() {
     std::env::set_var(ENV_SASL_MECHANISM, "PLAIN");
     std::env::set_var(ENV_SASL_USERNAME, "env-user");
     std::env::set_var(ENV_SASL_PASSWORD, "");
-    assert!(
-        matches!(KafkaConfig::from_env(), Err(KafkaError::Config(_))),
-        "缺少密码必须失败"
-    );
+    assert!(matches!(KafkaConfig::from_env(), Err(KafkaError::Config(_))), "缺少密码必须失败");
 
     std::env::set_var(ENV_CONNECT_TIMEOUT_MS, "not-a-number");
-    assert!(matches!(
-        KafkaConfig::from_env(),
-        Err(KafkaError::Config(_))
-    ));
+    assert!(matches!(KafkaConfig::from_env(), Err(KafkaError::Config(_))));
 
     for key in [
         ENV_BROKERS,

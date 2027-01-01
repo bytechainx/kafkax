@@ -44,10 +44,7 @@ impl KafkaPool {
         let mut shutdown = self.shutdown_receiver();
         let offsets = async {
             let earliest = client.get_offset(OffsetAt::Earliest).await?;
-            client
-                .get_offset(OffsetAt::Latest)
-                .await
-                .map(|latest| (earliest, latest))
+            client.get_offset(OffsetAt::Latest).await.map(|latest| (earliest, latest))
         };
         let (earliest, latest) = tokio::select! {
             biased;

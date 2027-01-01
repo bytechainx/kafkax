@@ -35,11 +35,7 @@ async fn publish_after_close_reports_closed_and_counts_cancel() {
 #[tokio::test]
 async fn publish_batch_empty_is_noop() {
     let pool = KafkaPool::new(KafkaConfig::default()).expect("配置合法");
-    let deliveries = pool
-        .producer()
-        .publish_batch(Vec::new())
-        .await
-        .expect("空批次是合法 no-op");
+    let deliveries = pool.producer().publish_batch(Vec::new()).await.expect("空批次是合法 no-op");
     assert_eq!(deliveries, Vec::new());
 }
 
@@ -52,18 +48,12 @@ async fn publish_batch_validates_shape_before_broker_io() {
         PublishRecord::payload("ok", 0, Bytes::from_static(b"a")),
         PublishRecord::payload("  ", 0, Bytes::from_static(b"b")),
     ];
-    assert!(matches!(
-        producer.publish_batch(records).await,
-        Err(KafkaError::Config(_))
-    ));
+    assert!(matches!(producer.publish_batch(records).await, Err(KafkaError::Config(_))));
     let records = vec![
         PublishRecord::payload("ok", 0, Bytes::from_static(b"a")),
         PublishRecord::payload("ok", -1, Bytes::from_static(b"b")),
     ];
-    assert!(matches!(
-        producer.publish_batch(records).await,
-        Err(KafkaError::Config(_))
-    ));
+    assert!(matches!(producer.publish_batch(records).await, Err(KafkaError::Config(_))));
 }
 
 #[tokio::test]
@@ -72,11 +62,7 @@ async fn publish_batch_after_close_reports_closed() {
     pool.close(Duration::from_millis(200)).await.expect("关闭");
     let error = pool
         .producer()
-        .publish_batch(vec![PublishRecord::payload(
-            "t",
-            0,
-            Bytes::from_static(b"x"),
-        )])
+        .publish_batch(vec![PublishRecord::payload("t", 0, Bytes::from_static(b"x"))])
         .await
         .expect_err("已关闭");
     assert!(matches!(error, KafkaError::Closed(_)));
@@ -87,15 +73,11 @@ async fn shape_is_validated_before_broker_io() {
     let pool = KafkaPool::new(KafkaConfig::default()).expect("配置合法");
     let producer = pool.producer();
     assert!(matches!(
-        producer
-            .publish(PublishRecord::payload("  ", 0, Bytes::new()))
-            .await,
+        producer.publish(PublishRecord::payload("  ", 0, Bytes::new())).await,
         Err(KafkaError::Config(_))
     ));
     assert!(matches!(
-        producer
-            .publish(PublishRecord::payload("t", -1, Bytes::new()))
-            .await,
+        producer.publish(PublishRecord::payload("t", -1, Bytes::new())).await,
         Err(KafkaError::Config(_))
     ));
 }
@@ -115,10 +97,7 @@ fn produce_without_offset_is_an_error_not_a_fabricated_zero() {
     let error = apply_limited_produce_outcome(&pool, 3, empty, |error| error)
         .expect_err("空 offset 列表必须报错，而不是给出 offset=0");
     assert!(matches!(error, KafkaError::Backend(_)), "{error:?}");
-    assert!(
-        !error.is_retryable(),
-        "协议异常不可重试：重试可能导致重复写入"
-    );
+    assert!(!error.is_retryable(), "协议异常不可重试：重试可能导致重复写入");
 
     // 数量多于 1 同样异常（每次只提交一条记录）。
     let too_many: LimitedProduceAwait<Vec<i64>, KafkaError> =
@@ -202,13 +181,7 @@ async fn limited_await_ready_arms_update_stats() {
     .await;
     let delivery =
         apply_limited_produce_outcome(&pool, 2, outcome, KafkaError::Backend).expect("成功");
-    assert_eq!(
-        delivery,
-        Delivery {
-            partition: 2,
-            offset: 9
-        }
-    );
+    assert_eq!(delivery, Delivery { partition: 2, offset: 9 });
     assert_eq!(pool.stats().published, 1);
 
     let (_tx, rx) = watch::channel(false);
@@ -233,9 +206,7 @@ fn build_wire_record_maps_explicit_timestamp_and_preserves_headers() {
     let wire_legacy = build_wire_record(&legacy, fallback).expect("组装成功");
     assert_eq!(wire_legacy.timestamp, fallback);
     assert_eq!(wire_legacy.headers.get("k"), Some(&b"1".to_vec()));
-    assert!(!wire_legacy
-        .headers
-        .contains_key(crate::message::HEADER_RECORD_TIMESTAMP_NS));
+    assert!(!wire_legacy.headers.contains_key(crate::message::HEADER_RECORD_TIMESTAMP_NS));
 
     // 2. 整毫秒正时间戳（不带 ns header）。
     let exact_pos = RecordTimestampNs::new(1_700_000_000_123_000_000);
@@ -243,9 +214,7 @@ fn build_wire_record_maps_explicit_timestamp_and_preserves_headers() {
         PublishRecord::payload("orders", 0, Bytes::from_static(b"v")).with_timestamp(exact_pos);
     let wire_exact = build_wire_record(&rec_exact, fallback).expect("组装成功");
     assert_eq!(wire_exact.timestamp.timestamp_millis(), 1_700_000_000_123);
-    assert!(!wire_exact
-        .headers
-        .contains_key(crate::message::HEADER_RECORD_TIMESTAMP_NS));
+    assert!(!wire_exact.headers.contains_key(crate::message::HEADER_RECORD_TIMESTAMP_NS));
 
     // 3. 负 epoch 亚毫秒 + 附带 x-record-timestamp-ns header，并保留已有业务 header。
     let neg_sub_ms = RecordTimestampNs::new(-1_500_000);
@@ -256,9 +225,7 @@ fn build_wire_record_maps_explicit_timestamp_and_preserves_headers() {
     assert_eq!(wire_neg.timestamp.timestamp_millis(), -2);
     assert_eq!(wire_neg.headers.get("trace-id"), Some(&b"t-42".to_vec()));
     assert_eq!(
-        wire_neg
-            .headers
-            .get(crate::message::HEADER_RECORD_TIMESTAMP_NS),
+        wire_neg.headers.get(crate::message::HEADER_RECORD_TIMESTAMP_NS),
         Some(&b"-1500000".to_vec())
     );
 
@@ -269,9 +236,7 @@ fn build_wire_record_maps_explicit_timestamp_and_preserves_headers() {
     let wire_neg_exact = build_wire_record(&rec_neg_exact, fallback).expect("组装成功");
     assert_eq!(wire_neg_exact.timestamp.timestamp_millis(), -1);
     assert_eq!(
-        wire_neg_exact
-            .headers
-            .get(crate::message::HEADER_RECORD_TIMESTAMP_NS),
+        wire_neg_exact.headers.get(crate::message::HEADER_RECORD_TIMESTAMP_NS),
         Some(&b"-1000000".to_vec())
     );
 }

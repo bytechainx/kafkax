@@ -266,25 +266,15 @@ fn assert_coverage_complete() -> usize {
     let missing: Vec<&(&str, &str)> = declared.difference(&executed).collect();
     let ghost: Vec<&(&str, &str)> = executed.difference(&declared).collect();
 
-    assert!(
-        missing.is_empty(),
-        "以下 {} 条公开条目被声明却未执行：{missing:?}",
-        missing.len()
-    );
-    assert!(
-        ghost.is_empty(),
-        "以下 {} 条执行未登记在清单：{ghost:?}",
-        ghost.len()
-    );
+    assert!(missing.is_empty(), "以下 {} 条公开条目被声明却未执行：{missing:?}", missing.len());
+    assert!(ghost.is_empty(), "以下 {} 条执行未登记在清单：{ghost:?}", ghost.len());
     executed.len()
 }
 
 /// 进程内唯一的资源名：`<前缀>_<pid>_<纳秒>`。
 fn unique_name(prefix: &str) -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("系统时钟应晚于 UNIX_EPOCH")
-        .as_nanos();
+    let nanos =
+        SystemTime::now().duration_since(UNIX_EPOCH).expect("系统时钟应晚于 UNIX_EPOCH").as_nanos();
     format!("{prefix}_{}_{}", std::process::id(), nanos)
 }
 
@@ -302,48 +292,16 @@ fn unique_temp_dir(prefix: &str) -> PathBuf {
 fn phase_constants() {
     const PREFIX: &str = "FOUNDATIONX_KAFKAX_";
     let env_consts: [(&str, &str, &str); 12] = [
-        (
-            "ENV_BATCH_MAX_RECORDS",
-            ENV_BATCH_MAX_RECORDS,
-            "FOUNDATIONX_KAFKAX_BATCH_MAX_RECORDS",
-        ),
-        (
-            "ENV_BATCH_MAX_WAIT_MS",
-            ENV_BATCH_MAX_WAIT_MS,
-            "FOUNDATIONX_KAFKAX_BATCH_MAX_WAIT_MS",
-        ),
+        ("ENV_BATCH_MAX_RECORDS", ENV_BATCH_MAX_RECORDS, "FOUNDATIONX_KAFKAX_BATCH_MAX_RECORDS"),
+        ("ENV_BATCH_MAX_WAIT_MS", ENV_BATCH_MAX_WAIT_MS, "FOUNDATIONX_KAFKAX_BATCH_MAX_WAIT_MS"),
         ("ENV_BROKERS", ENV_BROKERS, "FOUNDATIONX_KAFKAX_BROKERS"),
-        (
-            "ENV_CLIENT_ID",
-            ENV_CLIENT_ID,
-            "FOUNDATIONX_KAFKAX_CLIENT_ID",
-        ),
-        (
-            "ENV_SASL_MECHANISM",
-            ENV_SASL_MECHANISM,
-            "FOUNDATIONX_KAFKAX_SASL_MECHANISM",
-        ),
-        (
-            "ENV_SASL_USERNAME",
-            ENV_SASL_USERNAME,
-            "FOUNDATIONX_KAFKAX_SASL_USERNAME",
-        ),
-        (
-            "ENV_SASL_PASSWORD",
-            ENV_SASL_PASSWORD,
-            "FOUNDATIONX_KAFKAX_SASL_PASSWORD",
-        ),
+        ("ENV_CLIENT_ID", ENV_CLIENT_ID, "FOUNDATIONX_KAFKAX_CLIENT_ID"),
+        ("ENV_SASL_MECHANISM", ENV_SASL_MECHANISM, "FOUNDATIONX_KAFKAX_SASL_MECHANISM"),
+        ("ENV_SASL_USERNAME", ENV_SASL_USERNAME, "FOUNDATIONX_KAFKAX_SASL_USERNAME"),
+        ("ENV_SASL_PASSWORD", ENV_SASL_PASSWORD, "FOUNDATIONX_KAFKAX_SASL_PASSWORD"),
         ("ENV_TLS", ENV_TLS, "FOUNDATIONX_KAFKAX_TLS"),
-        (
-            "ENV_TLS_CA_FILE",
-            ENV_TLS_CA_FILE,
-            "FOUNDATIONX_KAFKAX_TLS_CA_FILE",
-        ),
-        (
-            "ENV_CONNECT_TIMEOUT_MS",
-            ENV_CONNECT_TIMEOUT_MS,
-            "FOUNDATIONX_KAFKAX_CONNECT_TIMEOUT_MS",
-        ),
+        ("ENV_TLS_CA_FILE", ENV_TLS_CA_FILE, "FOUNDATIONX_KAFKAX_TLS_CA_FILE"),
+        ("ENV_CONNECT_TIMEOUT_MS", ENV_CONNECT_TIMEOUT_MS, "FOUNDATIONX_KAFKAX_CONNECT_TIMEOUT_MS"),
         (
             "ENV_OPERATION_TIMEOUT_MS",
             ENV_OPERATION_TIMEOUT_MS,
@@ -358,10 +316,7 @@ fn phase_constants() {
     let mut seen = BTreeSet::new();
     for (id, value, expected) in env_consts {
         hit("const", id);
-        assert!(
-            value.starts_with(PREFIX),
-            "{id} 必须带前缀 {PREFIX}，实际 {value}"
-        );
+        assert!(value.starts_with(PREFIX), "{id} 必须带前缀 {PREFIX}，实际 {value}");
         assert_eq!(value, expected, "{id} 的取值不得漂移");
         assert!(seen.insert(value), "{id} 与其它常量重复：{value}");
     }
@@ -382,30 +337,10 @@ fn phase_constants() {
 async fn phase_value_types() {
     // —— KafkaError：9 个变体逐个构造 + is_retryable / kind ——
     let variants: [(&'static str, KafkaError, bool, &'static str); 9] = [
-        (
-            "KafkaError::Config",
-            KafkaError::Config("e2e".into()),
-            false,
-            "config",
-        ),
-        (
-            "KafkaError::Connection",
-            KafkaError::Connection("e2e".into()),
-            true,
-            "connection",
-        ),
-        (
-            "KafkaError::Backend",
-            KafkaError::Backend("e2e".into()),
-            false,
-            "backend",
-        ),
-        (
-            "KafkaError::Transient",
-            KafkaError::Transient("e2e".into()),
-            true,
-            "transient",
-        ),
+        ("KafkaError::Config", KafkaError::Config("e2e".into()), false, "config"),
+        ("KafkaError::Connection", KafkaError::Connection("e2e".into()), true, "connection"),
+        ("KafkaError::Backend", KafkaError::Backend("e2e".into()), false, "backend"),
+        ("KafkaError::Transient", KafkaError::Transient("e2e".into()), true, "transient"),
         (
             "KafkaError::Serialization",
             KafkaError::Serialization("e2e".into()),
@@ -414,42 +349,20 @@ async fn phase_value_types() {
         ),
         (
             "KafkaError::Io",
-            KafkaError::Io(std::io::Error::new(
-                std::io::ErrorKind::NotFound,
-                "e2e-missing",
-            )),
+            KafkaError::Io(std::io::Error::new(std::io::ErrorKind::NotFound, "e2e-missing")),
             false,
             "io",
         ),
-        (
-            "KafkaError::Timeout",
-            KafkaError::Timeout("e2e".into()),
-            true,
-            "timeout",
-        ),
-        (
-            "KafkaError::Unsupported",
-            KafkaError::Unsupported("e2e".into()),
-            false,
-            "unsupported",
-        ),
-        (
-            "KafkaError::Closed",
-            KafkaError::Closed("e2e".into()),
-            false,
-            "closed",
-        ),
+        ("KafkaError::Timeout", KafkaError::Timeout("e2e".into()), true, "timeout"),
+        ("KafkaError::Unsupported", KafkaError::Unsupported("e2e".into()), false, "unsupported"),
+        ("KafkaError::Closed", KafkaError::Closed("e2e".into()), false, "closed"),
     ];
     // KafkaError 本身是公开类型：上面 9 个变体的真实构造与下面的分类断言即为它的使用。
     hit("type", "KafkaError");
     for (id, error, retryable, kind) in variants {
         hit("variant", id);
         hit("fn", "KafkaError::is_retryable");
-        assert_eq!(
-            error.is_retryable(),
-            retryable,
-            "{id} 的可重试分类不符合契约"
-        );
+        assert_eq!(error.is_retryable(), retryable, "{id} 的可重试分类不符合契约");
         hit("fn", "KafkaError::kind");
         assert_eq!(error.kind(), kind, "{id} 的分类名不符合契约");
         // Display 可用且非空；且不得回显本用例注入的载荷之外的内容。
@@ -457,11 +370,8 @@ async fn phase_value_types() {
     }
     // 瞬态 I/O 仍判可重试（ENOSPC/EAGAIN 一类），与上面的 NotFound 形成对照。
     assert!(
-        KafkaError::Io(std::io::Error::new(
-            std::io::ErrorKind::StorageFull,
-            "e2e-full"
-        ))
-        .is_retryable(),
+        KafkaError::Io(std::io::Error::new(std::io::ErrorKind::StorageFull, "e2e-full"))
+            .is_retryable(),
         "瞬态磁盘错误必须可重试"
     );
 
@@ -469,10 +379,7 @@ async fn phase_value_types() {
     //    修正并纳入清单（`("fn", "map_kafka_error")`）。用真实驱动错误文本断言映射结果。
     let mapped = map_kafka_error("e2e", std::io::Error::other("request timed out"));
     hit("fn", "map_kafka_error");
-    assert!(
-        matches!(mapped, KafkaError::Timeout(_)),
-        "含 timeout 文本的驱动错误应映射为 Timeout"
-    );
+    assert!(matches!(mapped, KafkaError::Timeout(_)), "含 timeout 文本的驱动错误应映射为 Timeout");
     assert!(mapped.is_retryable(), "Timeout 映射结果必须可重试");
     // 对照：不可重试的具体模式（too large）必须映射为 Backend。
     let mapped_permanent = map_kafka_error("e2e", std::io::Error::other("MessageTooLarge"));
@@ -482,10 +389,7 @@ async fn phase_value_types() {
         "MessageTooLarge 应映射为不可重试的 Backend"
     );
     assert!(!mapped_permanent.is_retryable());
-    assert!(
-        !mapped_permanent.to_string().contains("MessageTooLarge"),
-        "公开错误不得回显驱动原文"
-    );
+    assert!(!mapped_permanent.to_string().contains("MessageTooLarge"), "公开错误不得回显驱动原文");
 
     // —— KafkaResult：成功 + 失败两条路径 ——
     let ok: KafkaResult<u8> = Ok(7);
@@ -501,10 +405,7 @@ async fn phase_value_types() {
     assert_eq!(subscribed.partition, 0);
     assert!(subscribed.from_beginning);
     assert!(subscribed.start_offset.is_none());
-    assert!(matches!(
-        subscribed.resolve_start_offset(),
-        StartOffset::Earliest
-    ));
+    assert!(matches!(subscribed.resolve_start_offset(), StartOffset::Earliest));
 
     hit("fn", "ConsumerConfig::assign");
     let assigned = ConsumerConfig::assign("e2e-topic", 3);
@@ -514,23 +415,12 @@ async fn phase_value_types() {
     hit("fn", "ConsumerConfig::with_start_offset");
     let with_offset = ConsumerConfig::assign("e2e-topic", 3).with_start_offset(5);
     assert_eq!(with_offset.start_offset, Some(5));
-    assert!(
-        !with_offset.from_beginning,
-        "显式 offset 必须关闭 from_beginning"
-    );
+    assert!(!with_offset.from_beginning, "显式 offset 必须关闭 from_beginning");
     hit("fn", "ConsumerConfig::resolve_start_offset");
-    assert!(matches!(
-        with_offset.resolve_start_offset(),
-        StartOffset::At(5)
-    ));
+    assert!(matches!(with_offset.resolve_start_offset(), StartOffset::At(5)));
 
     // 穷尽解构（不写 `..`）：4 个字段全公开，新增字段会在此处编译失败。
-    let ConsumerConfig {
-        topic,
-        partition,
-        from_beginning,
-        start_offset,
-    } = with_offset;
+    let ConsumerConfig { topic, partition, from_beginning, start_offset } = with_offset;
     hit("field", "ConsumerConfig::topic");
     assert_eq!(topic, "e2e-topic");
     hit("field", "ConsumerConfig::partition");
@@ -550,14 +440,7 @@ async fn phase_value_types() {
     hit("fn", "PublishRecord::header");
     let record = record.header("trace-id", Bytes::from_static(b"t-1"));
 
-    let PublishRecord {
-        topic,
-        partition,
-        payload,
-        key,
-        headers,
-        timestamp,
-    } = record;
+    let PublishRecord { topic, partition, payload, key, headers, timestamp } = record;
     assert!(timestamp.is_none());
     hit("field", "PublishRecord::topic");
     assert_eq!(topic, "e2e-topic");
@@ -568,16 +451,10 @@ async fn phase_value_types() {
     hit("field", "PublishRecord::key");
     assert_eq!(key.as_deref(), Some(&b"key-1"[..]));
     hit("field", "PublishRecord::headers");
-    assert_eq!(
-        headers.get("trace-id").map(Bytes::as_ref),
-        Some(&b"t-1"[..])
-    );
+    assert_eq!(headers.get("trace-id").map(Bytes::as_ref), Some(&b"t-1"[..]));
 
     // —— Delivery：2 个字段（构造 + 穷尽解构）——
-    let delivery = Delivery {
-        partition: 2,
-        offset: 41,
-    };
+    let delivery = Delivery { partition: 2, offset: 41 };
     hit("type", "Delivery");
     let Delivery { partition, offset } = delivery;
     hit("field", "Delivery::partition");
@@ -604,22 +481,11 @@ async fn phase_value_types() {
     hit("fn", "KafkaMessage::payload_bytes");
     assert_eq!(message.payload_bytes(), b"hello");
     // tombstone 与零长载荷必须可区分（`payload: Option<Bytes>` 的存在理由）。
-    let tombstone = KafkaMessage {
-        payload: None,
-        ..message.clone()
-    };
+    let tombstone = KafkaMessage { payload: None, ..message.clone() };
     assert!(tombstone.payload.is_none());
     assert_eq!(tombstone.payload_bytes(), b"");
 
-    let KafkaMessage {
-        topic,
-        partition,
-        offset,
-        payload,
-        key,
-        headers,
-        timestamp,
-    } = message;
+    let KafkaMessage { topic, partition, offset, payload, key, headers, timestamp } = message;
     hit("field", "KafkaMessage::topic");
     assert_eq!(topic, "e2e-topic");
     hit("field", "KafkaMessage::partition");
@@ -640,49 +506,24 @@ async fn phase_value_types() {
     hit("fn", "MemoryOffsetStore::new");
     let memory = MemoryOffsetStore::new();
     hit("fn", "MemoryOffsetStore::put_next");
-    memory
-        .put_next("e2e-topic", 0, 11)
-        .await
-        .expect("写入下一位点");
-    memory
-        .put_next("e2e-topic", 0, 4)
-        .await
-        .expect("旧位点必须幂等");
-    assert!(
-        memory.put_next("e2e-topic", 0, -1).await.is_err(),
-        "负位点必须被拒绝"
-    );
+    memory.put_next("e2e-topic", 0, 11).await.expect("写入下一位点");
+    memory.put_next("e2e-topic", 0, 4).await.expect("旧位点必须幂等");
+    assert!(memory.put_next("e2e-topic", 0, -1).await.is_err(), "负位点必须被拒绝");
     // 经 trait 读取，验证 put_next 真实落盘（commit/committed 是 trait 方法，不在清单）。
-    assert_eq!(
-        memory.committed("e2e-topic", 0).await.expect("读取位点"),
-        Some(11)
-    );
+    assert_eq!(memory.committed("e2e-topic", 0).await.expect("读取位点"), Some(11));
     hit("fn", "MemoryOffsetStore::shared");
     let shared: Arc<MemoryOffsetStore> = memory.shared();
 
     // —— OffsetCommitStore：以 trait 对象形态被真实使用（trait 声明处的 2 个方法）——
     let store_dyn: Arc<dyn OffsetCommitStore> = Arc::<MemoryOffsetStore>::clone(&shared);
     hit("type", "OffsetCommitStore");
-    let via_trait = store_dyn
-        .committed("e2e-topic", 0)
-        .await
-        .expect("trait 读取");
+    let via_trait = store_dyn.committed("e2e-topic", 0).await.expect("trait 读取");
     hit("fn", "OffsetCommitStore::committed");
-    assert_eq!(
-        via_trait,
-        Some(11),
-        "trait 读取必须复用 MemoryOffsetStore 的位点"
-    );
-    store_dyn
-        .commit("e2e-topic", 0, 10)
-        .await
-        .expect("trait 提交");
+    assert_eq!(via_trait, Some(11), "trait 读取必须复用 MemoryOffsetStore 的位点");
+    store_dyn.commit("e2e-topic", 0, 10).await.expect("trait 提交");
     hit("fn", "OffsetCommitStore::commit");
     assert_eq!(
-        store_dyn
-            .committed("e2e-topic", 0)
-            .await
-            .expect("trait 复核"),
+        store_dyn.committed("e2e-topic", 0).await.expect("trait 复核"),
         Some(11),
         "较小的 offset 提交不得回退已提交位点（单调）"
     );
@@ -691,15 +532,11 @@ async fn phase_value_types() {
     // —— resolve_start_offset：自由函数（从 store 解析启动位点）——
     hit("fn", "resolve_start_offset");
     assert_eq!(
-        resolve_start_offset(shared.as_ref(), "e2e-topic", 0)
-            .await
-            .expect("解析启动位点"),
+        resolve_start_offset(shared.as_ref(), "e2e-topic", 0).await.expect("解析启动位点"),
         Some(11)
     );
     assert_eq!(
-        resolve_start_offset(shared.as_ref(), "e2e-topic", 7)
-            .await
-            .expect("无记录分区"),
+        resolve_start_offset(shared.as_ref(), "e2e-topic", 7).await.expect("无记录分区"),
         None
     );
 
@@ -712,25 +549,13 @@ async fn phase_value_types() {
     hit("fn", "FileOffsetStore::path");
     assert_eq!(file_store.path(), path.as_path());
     // trait 方法（commit / committed）的文件后端实现路径同样真实执行。
-    file_store
-        .commit("e2e-topic", 0, 99)
-        .await
-        .expect("文件位点提交");
+    file_store.commit("e2e-topic", 0, 99).await.expect("文件位点提交");
     hit("fn", "OffsetCommitStore::commit");
-    assert_eq!(
-        file_store
-            .committed("e2e-topic", 0)
-            .await
-            .expect("文件位点读取"),
-        Some(100)
-    );
+    assert_eq!(file_store.committed("e2e-topic", 0).await.expect("文件位点读取"), Some(100));
     hit("fn", "OffsetCommitStore::committed");
     assert!(path.exists(), "提交后位点文件必须存在");
     let reopened = FileOffsetStore::new(&path);
-    assert_eq!(
-        reopened.committed("e2e-topic", 0).await.expect("重开读取"),
-        Some(100)
-    );
+    assert_eq!(reopened.committed("e2e-topic", 0).await.expect("重开读取"), Some(100));
     std::fs::remove_dir_all(&dir).expect("清理临时目录必须成功");
     assert!(!dir.exists(), "清理后临时目录不得残留");
 
@@ -744,11 +569,7 @@ async fn phase_value_types() {
     assert_eq!(partition_for_key(b"any", 1), 0, "单分区恒为 0");
     let routed = partition_for_key(b"orders-1", 4);
     assert!((0..4).contains(&routed), "分区必须越界检查：{routed}");
-    assert_eq!(
-        routed,
-        partition_for_key(b"orders-1", 4),
-        "同 key 在固定分区数下必须稳定"
-    );
+    assert_eq!(routed, partition_for_key(b"orders-1", 4), "同 key 在固定分区数下必须稳定");
 }
 
 /// 阶段 3：配置面（`from_env` 读真实注入的 `FOUNDATIONX_KAFKAX_*`）。
@@ -794,18 +615,12 @@ fn phase_config_plane() -> KafkaConfig {
         KafkaConfig::from_env().expect("必须能读取 FOUNDATIONX_KAFKAX_*：请先 source kafkax.env");
     hit("fn", "KafkaConfig::from_env");
     hit("type", "KafkaConfig");
-    assert_eq!(
-        env_config.brokers, expected_brokers,
-        "env 的 bootstrap 地址必须被读到"
-    );
+    assert_eq!(env_config.brokers, expected_brokers, "env 的 bootstrap 地址必须被读到");
     assert_eq!(
         env_config.sasl_mechanism, expected_sasl_mechanism,
         "env SASL 机制必须与环境变量一致"
     );
-    assert_eq!(
-        env_config.tls, expected_tls,
-        "env TLS 开关必须与环境变量一致"
-    );
+    assert_eq!(env_config.tls, expected_tls, "env TLS 开关必须与环境变量一致");
     hit("fn", "KafkaConfig::security_protocol");
     assert_eq!(env_config.security_protocol(), expected_security_protocol);
     hit("fn", "KafkaConfig::validate");
@@ -848,9 +663,8 @@ fn phase_config_plane() -> KafkaConfig {
         .map_or(0, |value| value.trim().parse().expect("攒批记录数须为整数"));
     assert_eq!(batch_max_records, expected_records);
     hit("field", "KafkaConfig::batch_max_wait");
-    let expected_wait_ms = std::env::var(ENV_BATCH_MAX_WAIT_MS).map_or(10, |value| {
-        value.trim().parse().expect("攒批等待须为整数毫秒")
-    });
+    let expected_wait_ms = std::env::var(ENV_BATCH_MAX_WAIT_MS)
+        .map_or(10, |value| value.trim().parse().expect("攒批等待须为整数毫秒"));
     assert_eq!(batch_max_wait, Duration::from_millis(expected_wait_ms));
 
     // —— from_toml：合法 / 拒绝凭据 / 拒绝未知字段 ——
@@ -867,10 +681,7 @@ connect_timeout = 1500
     let secret_error =
         KafkaConfig::from_toml("brokers = \"127.0.0.1:9092\"\nsasl_password = \"hunter2\"\n")
             .expect_err("from_toml 必须拒绝明文凭据字段");
-    assert!(
-        !secret_error.to_string().contains("hunter2"),
-        "错误消息不得回显凭据原文"
-    );
+    assert!(!secret_error.to_string().contains("hunter2"), "错误消息不得回显凭据原文");
     assert!(
         KafkaConfig::from_toml("brokers = \"127.0.0.1:9092\"\nsink_id = \"x\"\n").is_err(),
         "from_toml 必须拒绝未知字段（fail-closed）"
@@ -940,19 +751,10 @@ connect_timeout = 1500
     assert_eq!(no_sasl.security_protocol(), "PLAINTEXT");
 
     // —— 构建器 / 校验的 fail-closed 路径 ——
+    assert!(KafkaConfigBuilder::new().brokers("").build().is_err(), "空 brokers 必须被拒绝");
+    assert!(KafkaConfigBuilder::new().client_id("").build().is_err(), "空 client_id 必须被拒绝");
     assert!(
-        KafkaConfigBuilder::new().brokers("").build().is_err(),
-        "空 brokers 必须被拒绝"
-    );
-    assert!(
-        KafkaConfigBuilder::new().client_id("").build().is_err(),
-        "空 client_id 必须被拒绝"
-    );
-    assert!(
-        KafkaConfigBuilder::new()
-            .delivery_timeout(Duration::ZERO)
-            .build()
-            .is_err(),
+        KafkaConfigBuilder::new().delivery_timeout(Duration::ZERO).build().is_err(),
         "零投递超时必须被拒绝"
     );
     let mut wrong_mechanism = KafkaConfig::builder()
@@ -961,17 +763,11 @@ connect_timeout = 1500
         .expect("回环 SASL/PLAIN 合法");
     assert_eq!(wrong_mechanism.security_protocol(), "SASL_PLAINTEXT");
     wrong_mechanism.sasl_mechanism = Some("SCRAM-SHA-256".into());
-    assert!(
-        wrong_mechanism.validate().is_err(),
-        "非 PLAIN 机制必须被拒绝"
-    );
+    assert!(wrong_mechanism.validate().is_err(), "非 PLAIN 机制必须被拒绝");
     // `KafkaConfig` 有私有字段，无法用「结构体更新语法」在外部构造，故经构建器制造
     // 这两条非法配置（构建器是 crate 提供的唯一外部构造通路）。
     assert!(
-        KafkaConfig::builder()
-            .brokers("broker.example.com:9092")
-            .build()
-            .is_err(),
+        KafkaConfig::builder().brokers("broker.example.com:9092").build().is_err(),
         "远程 broker 未启用 TLS 必须被拒绝"
     );
     assert!(
@@ -994,17 +790,12 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     assert!(!pool.is_closed(), "建连后不应处于关闭态");
 
     // connect_from_env：独立于显式配置的等价路径。
-    let env_pool = KafkaPool::connect_from_env()
-        .await
-        .expect("connect_from_env 必须成功");
+    let env_pool = KafkaPool::connect_from_env().await.expect("connect_from_env 必须成功");
     hit("fn", "KafkaPool::connect_from_env");
     hit("fn", "KafkaPool::ping");
     env_pool.ping().await.expect("env 池 ping 必须成功");
     hit("fn", "KafkaPool::close");
-    env_pool
-        .close(Duration::from_secs(5))
-        .await
-        .expect("env 池关闭");
+    env_pool.close(Duration::from_secs(5)).await.expect("env 池关闭");
     assert!(env_pool.is_closed());
 
     // new：只校验、不建连；未连接池的 broker 操作必须报错。
@@ -1012,23 +803,14 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     hit("fn", "KafkaPool::new");
     assert!(!unconnected.is_closed());
     hit("fn", "KafkaPool::client");
-    assert!(
-        unconnected.client().is_err(),
-        "未连接池的 client() 必须返回 Connection 错误"
-    );
+    assert!(unconnected.client().is_err(), "未连接池的 client() 必须返回 Connection 错误");
     hit("fn", "KafkaPool::health");
     let unconnected_health = unconnected.health().await.expect("未连接不是致命错误");
     assert!(!unconnected_health.ready, "未连接池不得报 ready");
     hit("fn", "KafkaPool::close");
-    unconnected
-        .close(Duration::from_millis(200))
-        .await
-        .expect("关闭未连接池必须成功");
+    unconnected.close(Duration::from_millis(200)).await.expect("关闭未连接池必须成功");
     assert!(unconnected.is_closed());
-    assert!(
-        unconnected.health().await.is_err(),
-        "关闭后 health 必须返回 Closed 错误"
-    );
+    assert!(unconnected.health().await.is_err(), "关闭后 health 必须返回 Closed 错误");
 
     hit("fn", "KafkaPool::config");
     assert_eq!(pool.config().brokers, env_config.brokers);
@@ -1045,25 +827,16 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     hit("field", "KafkaHealth::ready");
     assert!(ready, "集群应可达");
     hit("field", "KafkaHealth::detail");
-    assert!(
-        detail.starts_with("topics="),
-        "detail 应为可读摘要：{detail}"
-    );
+    assert!(detail.starts_with("topics="), "detail 应为可读摘要：{detail}");
 
     // —— 唯一 topic：幂等建 → 数据面 → 删 → 断言删除生效 ——
     let topic = unique_name("kafkax_e2e");
     hit("fn", "KafkaPool::ensure_topic");
-    pool.ensure_topic(&topic, 2, 1)
-        .await
-        .expect("幂等建主题必须成功");
-    pool.ensure_topic(&topic, 2, 1)
-        .await
-        .expect("重复建主题必须幂等成功（already-exists 分支）");
+    pool.ensure_topic(&topic, 2, 1).await.expect("幂等建主题必须成功");
+    pool.ensure_topic(&topic, 2, 1).await.expect("重复建主题必须幂等成功（already-exists 分支）");
 
-    let PartitionWatermarks { earliest, latest } = pool
-        .partition_watermarks(&topic, 0)
-        .await
-        .expect("读取新建分区的水位");
+    let PartitionWatermarks { earliest, latest } =
+        pool.partition_watermarks(&topic, 0).await.expect("读取新建分区的水位");
     hit("fn", "KafkaPool::partition_watermarks");
     hit("type", "PartitionWatermarks");
     hit("field", "PartitionWatermarks::earliest");
@@ -1108,16 +881,10 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     // 单分区顺序写：offset 必须逐一递增。
     assert_eq!(delivery_b.offset, delivery_a.offset + 1);
     assert_eq!(delivery_c.offset, delivery_a.offset + 2);
-    let written = pool
-        .partition_watermarks(&topic, 0)
-        .await
-        .expect("读取写入后的水位");
+    let written = pool.partition_watermarks(&topic, 0).await.expect("读取写入后的水位");
     assert_eq!((written.earliest, written.latest), (0, 3));
 
-    let Delivery {
-        partition: delivery_partition,
-        offset: delivery_offset,
-    } = delivery_a;
+    let Delivery { partition: delivery_partition, offset: delivery_offset } = delivery_a;
     hit("field", "Delivery::partition");
     assert_eq!(delivery_partition, 0);
     hit("field", "Delivery::offset");
@@ -1125,15 +892,11 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
 
     // —— KafkaConsumer：显式分区 + 起始 offset ——
     assert!(
-        pool.consumer(ConsumerConfig::assign("  ", 0))
-            .await
-            .is_err(),
+        pool.consumer(ConsumerConfig::assign("  ", 0)).await.is_err(),
         "空 topic 的消费配置必须在 broker I/O 前被拒绝"
     );
     assert!(
-        pool.consumer(ConsumerConfig::assign(&topic, -1))
-            .await
-            .is_err(),
+        pool.consumer(ConsumerConfig::assign(&topic, -1)).await.is_err(),
         "负分区必须在 broker I/O 前被拒绝"
     );
     hit("fn", "KafkaPool::consumer");
@@ -1149,11 +912,7 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         .await
         .expect("拉取不得超时")
         .expect("应取回 alpha 消息");
-    assert_eq!(
-        message_a.payload.as_deref(),
-        Some(payload_a.as_slice()),
-        "往返载荷必须逐字节一致"
-    );
+    assert_eq!(message_a.payload.as_deref(), Some(payload_a.as_slice()), "往返载荷必须逐字节一致");
     assert_eq!(message_a.offset, delivery_a.offset);
     assert_eq!(message_a.key.as_deref(), Some(key_a.as_ref()));
     assert_eq!(
@@ -1161,14 +920,8 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         Some(&b"trace-a"[..]),
         "headers 必须经 wire 往返"
     );
-    assert_eq!(
-        message_a.bus_id(),
-        format!("{topic}/0/{}", delivery_a.offset)
-    );
-    assert!(
-        message_a.timestamp.is_some(),
-        "消费消息必须带 broker 时间戳"
-    );
+    assert_eq!(message_a.bus_id(), format!("{topic}/0/{}", delivery_a.offset));
+    assert!(message_a.timestamp.is_some(), "消费消息必须带 broker 时间戳");
     // 消费侧字段（真实值）逐条读出。
     let KafkaMessage {
         topic: msg_topic,
@@ -1195,11 +948,7 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     assert!(msg_timestamp.is_some());
 
     hit("fn", "KafkaConsumer::recv");
-    let message_b = consumer
-        .recv()
-        .await
-        .expect("流未结束")
-        .expect("应取回 beta 消息");
+    let message_b = consumer.recv().await.expect("流未结束").expect("应取回 beta 消息");
     assert_eq!(message_b.offset, delivery_b.offset);
     assert_eq!(message_b.payload.as_deref(), Some(payload_b.as_slice()));
 
@@ -1266,11 +1015,7 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
 
     // nack：保留 pending、不提交，下一次 recv 仍返回同一语义位点之后的消息。
     hit("fn", "AtLeastOnceConsumer::nack_keep_pending");
-    let ao_b = at_least_once
-        .recv()
-        .await
-        .expect("流未结束")
-        .expect("应取回 beta 消息");
+    let ao_b = at_least_once.recv().await.expect("流未结束").expect("应取回 beta 消息");
     assert_eq!(ao_b.offset, delivery_b.offset);
     at_least_once.nack_keep_pending();
     hit("fn", "AtLeastOnceConsumer::is_terminated");
@@ -1301,10 +1046,7 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         .await
         .expect("重连拉取不得超时")
         .expect("重连必须重投未 ack 的 beta 消息");
-    assert_eq!(
-        replayed.offset, delivery_b.offset,
-        "未 ack 的消息必须在重连后重投"
-    );
+    assert_eq!(replayed.offset, delivery_b.offset, "未 ack 的消息必须在重连后重投");
     drop(resumed);
 
     // drop_pending_unacked：丢弃 pending、不提交并终止会话。
@@ -1322,10 +1064,7 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     );
     hit("fn", "AtLeastOnceConsumer::recv");
     assert!(
-        matches!(
-            at_least_once.recv().await.expect("有结果"),
-            Err(KafkaError::Closed(_))
-        ),
+        matches!(at_least_once.recv().await.expect("有结果"), Err(KafkaError::Closed(_))),
         "终止后 recv 必须返回 Closed"
     );
     hit("fn", "AtLeastOnceConsumer::ack");
@@ -1338,19 +1077,13 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     );
     hit("fn", "AtLeastOnceConsumer::recv_timeout");
     assert!(
-        at_least_once
-            .recv_timeout(Duration::from_millis(50))
-            .await
-            .is_err(),
+        at_least_once.recv_timeout(Duration::from_millis(50)).await.is_err(),
         "终止后 recv_timeout 必须失败"
     );
     drop(at_least_once);
 
     // 副作用旁证：store 真正落盘（经 trait 读取）。
-    assert_eq!(
-        store.committed(&topic, 0).await.expect("读取位点"),
-        Some(delivery_a.offset + 1)
-    );
+    assert_eq!(store.committed(&topic, 0).await.expect("读取位点"), Some(delivery_a.offset + 1));
 
     // —— 统计快照：7 个字段逐条读出 ——
     hit("type", "KafkaPoolStats");
@@ -1387,17 +1120,10 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
 
     // —— delete_records：offset 0 以下无记录，调用仍应成功且计入统计 ——
     hit("fn", "KafkaPool::delete_records");
-    pool.delete_records(&topic, 0, 0)
-        .await
-        .expect("delete_records 必须成功");
+    pool.delete_records(&topic, 0, 0).await.expect("delete_records 必须成功");
     assert_eq!(pool.stats().records_deleted, 1, "删除记录须计入统计");
-    pool.delete_records(&topic, 0, 2)
-        .await
-        .expect("截断前两条记录");
-    let truncated = pool
-        .partition_watermarks(&topic, 0)
-        .await
-        .expect("读取截断后的水位");
+    pool.delete_records(&topic, 0, 2).await.expect("截断前两条记录");
+    let truncated = pool.partition_watermarks(&topic, 0).await.expect("读取截断后的水位");
     assert_eq!((truncated.earliest, truncated.latest), (2, 3));
 
     // 交错分区输入须按原始顺序返回确认，分区内须保持写入顺序。
@@ -1415,13 +1141,7 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         .expect("批量发布必须成功");
     hit("fn", "KafkaProducer::publish_batch");
     assert_eq!(confirmed.len(), inputs.len());
-    assert_eq!(
-        confirmed
-            .iter()
-            .map(|delivery| delivery.partition)
-            .collect::<Vec<_>>(),
-        [0, 1, 0]
-    );
+    assert_eq!(confirmed.iter().map(|delivery| delivery.partition).collect::<Vec<_>>(), [0, 1, 0]);
     assert_eq!(confirmed[2].offset, confirmed[0].offset + 1);
 
     for indices in [&[0, 2][..], &[1][..]] {
@@ -1435,10 +1155,8 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
         let mut received = Vec::new();
         while received.len() < indices.len() {
             let max = indices.len() - received.len();
-            let batch = consumer
-                .recv_batch(max, Duration::from_secs(10))
-                .await
-                .expect("批读必须成功");
+            let batch =
+                consumer.recv_batch(max, Duration::from_secs(10)).await.expect("批读必须成功");
             hit("fn", "KafkaConsumer::recv_batch");
             assert!(!batch.is_empty() && batch.len() <= max);
             received.extend(batch);
@@ -1458,29 +1176,21 @@ async fn phase_service_plane(env_config: &KafkaConfig) {
     // —— 清理：删 topic → 断言删除生效（metadata 不再列出）→ 幂等重复删除 ——
     hit("fn", "KafkaPool::delete_topic");
     pool.delete_topic(&topic).await.expect("删除主题必须成功");
-    let topics = pool
-        .client()
-        .expect("已连接池")
-        .list_topics()
-        .await
-        .expect("metadata 拉取必须成功");
+    let topics =
+        pool.client().expect("已连接池").list_topics().await.expect("metadata 拉取必须成功");
     assert!(
         !topics.iter().any(|entry| entry.name == topic),
         "删除后 {topic} 不得再出现在 metadata 中"
     );
     // 幂等：再次删除同一 topic 必须成功（unknown_topic 被视为成功）。
-    pool.delete_topic(&topic)
-        .await
-        .expect("重复删除必须幂等成功");
+    pool.delete_topic(&topic).await.expect("重复删除必须幂等成功");
     let after_delete = pool.stats();
     hit("field", "KafkaPoolStats::topics_deleted");
     assert_eq!(after_delete.topics_deleted, 2, "两次删除均须计入");
 
     // —— 关停：断言关闭态并拒绝新请求 ——
     hit("fn", "KafkaPool::close");
-    pool.close(Duration::from_secs(5))
-        .await
-        .expect("关闭必须成功");
+    pool.close(Duration::from_secs(5)).await.expect("关闭必须成功");
     hit("fn", "KafkaPool::is_closed");
     assert!(pool.is_closed(), "close 后必须处于关闭态");
     assert!(pool.ping().await.is_err(), "close 后必须拒绝新请求");

@@ -63,10 +63,7 @@ fn assert_positioning() {
     // 同步构造不联网：可达性由 ping / health_check 显式承担。
     let pool = KafkaPool::new(config).expect("同步构造");
     assert!(!pool.is_closed());
-    assert!(
-        pool.client().is_err(),
-        "未 connect 的池不得暴露客户端（不隐式连接）"
-    );
+    assert!(pool.client().is_err(), "未 connect 的池不得暴露客户端（不隐式连接）");
 
     // 分区由调用方显式指定（无 group 分配）。
     let assigned = ConsumerConfig::assign("orders", 2);
@@ -223,15 +220,9 @@ async fn assert_failure_and_concurrency() {
     std::fs::create_dir_all(&dir).expect("建临时目录");
     let path = dir.join("offsets.tsv");
     let file_store = FileOffsetStore::new(&path);
-    file_store
-        .commit("orders", 1, 99)
-        .await
-        .expect("提交文件位点");
+    file_store.commit("orders", 1, 99).await.expect("提交文件位点");
     assert_eq!(
-        FileOffsetStore::new(&path)
-            .committed("orders", 1)
-            .await
-            .expect("重开读取"),
+        FileOffsetStore::new(&path).committed("orders", 1).await.expect("重开读取"),
         Some(100)
     );
     assert!(!path.with_extension("tmp").exists(), "不得残留临时文件");
@@ -255,9 +246,7 @@ async fn assert_failure_and_concurrency() {
     let shared = MemoryOffsetStore::new().shared();
     shared.commit("orders", 0, 3).await.expect("提交");
     assert_eq!(
-        kafkax::resolve_start_offset(shared.as_ref(), "orders", 0)
-            .await
-            .expect("解析"),
+        kafkax::resolve_start_offset(shared.as_ref(), "orders", 0).await.expect("解析"),
         Some(4)
     );
     // at-least-once 会话在形状非法时于触网前拒绝（离线可测的 fail-closed 面）。
@@ -273,24 +262,12 @@ async fn assert_failure_and_concurrency() {
 async fn assert_batch_and_record_maintenance() {
     let pool = KafkaPool::new(KafkaConfig::default()).unwrap();
     let producer = pool.producer();
-    assert_eq!(
-        producer.publish_batch(Vec::new()).await.unwrap(),
-        Vec::new()
-    );
-    assert!(matches!(
-        pool.delete_records("orders", 0, -1).await,
-        Err(KafkaError::Config(_))
-    ));
+    assert_eq!(producer.publish_batch(Vec::new()).await.unwrap(), Vec::new());
+    assert!(matches!(pool.delete_records("orders", 0, -1).await, Err(KafkaError::Config(_))));
     assert_eq!(pool.stats().records_deleted, 0);
     pool.close(Duration::from_secs(1)).await.unwrap();
-    assert!(matches!(
-        pool.delete_records("orders", 0, 0).await,
-        Err(KafkaError::Closed(_))
-    ));
-    assert!(matches!(
-        producer.publish_batch(Vec::new()).await,
-        Err(KafkaError::Closed(_))
-    ));
+    assert!(matches!(pool.delete_records("orders", 0, 0).await, Err(KafkaError::Closed(_))));
+    assert!(matches!(producer.publish_batch(Vec::new()).await, Err(KafkaError::Closed(_))));
     for (count, wait) in [(HARD_MAX_BATCH_RECORDS + 1, 10), (1, 0)] {
         assert!(matches!(
             KafkaConfig::builder()
@@ -312,22 +289,12 @@ fn assert_acceptance() {
         .expect("builder 可产出合法配置");
     assert_eq!(config.client_id, "kafkax-sdd-acceptance");
 
-    assert_eq!(
-        partition_for_key(b"same-key", 3),
-        partition_for_key(b"same-key", 3)
-    );
+    assert_eq!(partition_for_key(b"same-key", 3), partition_for_key(b"same-key", 3));
     let id = encode_bus_id("orders", 3, 42);
     assert_eq!(parse_bus_id(&id), Some(("orders", 3, 42)));
 
     assert_eq!(KafkaError::Config("x".into()).kind(), "config");
-    assert_eq!(
-        Delivery {
-            partition: 0,
-            offset: 1
-        }
-        .offset,
-        1
-    );
+    assert_eq!(Delivery { partition: 0, offset: 1 }.offset, 1);
 
     // 验收命令在仓库根执行，当前目录必须可取得。
     assert!(std::env::current_dir().is_ok());

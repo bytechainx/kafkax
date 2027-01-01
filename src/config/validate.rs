@@ -27,21 +27,15 @@ impl KafkaConfig {
         if self.tls_ca_file.is_some() && !self.tls {
             return Err(KafkaError::Config("配置 tls_ca_file 时必须启用 TLS".into()));
         }
-        let brokers: Vec<&str> = self
-            .brokers
-            .split(',')
-            .map(str::trim)
-            .filter(|broker| !broker.is_empty())
-            .collect();
+        let brokers: Vec<&str> =
+            self.brokers.split(',').map(str::trim).filter(|broker| !broker.is_empty()).collect();
         if brokers.is_empty() {
             return Err(KafkaError::Config("brokers 至少包含一个有效地址".into()));
         }
         for broker in brokers {
             let host = broker_host(broker)?;
             if !self.tls && !host_is_loopback(&host) {
-                return Err(KafkaError::Config(format!(
-                    "远程 broker `{host}` 必须启用 TLS"
-                )));
+                return Err(KafkaError::Config(format!("远程 broker `{host}` 必须启用 TLS")));
             }
         }
         if let Some(mechanism) = &self.sasl_mechanism {
@@ -57,9 +51,7 @@ impl KafkaConfig {
                 return Err(KafkaError::Config("已启用 SASL 但缺少 password".into()));
             }
         } else if self.sasl_username.is_some() || self.sasl_password.is_some() {
-            return Err(KafkaError::Config(
-                "提供了 SASL 凭据但未启用 PLAIN 机制".into(),
-            ));
+            return Err(KafkaError::Config("提供了 SASL 凭据但未启用 PLAIN 机制".into()));
         }
         if self.client_id.trim().is_empty() {
             return Err(KafkaError::Config("client_id 不能为空".into()));
@@ -80,11 +72,8 @@ impl KafkaConfig {
 
 /// 解析 broker 的 host，拒绝内嵌 userinfo 与缺失 host 的地址。
 fn broker_host(broker: &str) -> KafkaResult<String> {
-    let candidate = if broker.contains("://") {
-        broker.to_string()
-    } else {
-        format!("kafka://{broker}")
-    };
+    let candidate =
+        if broker.contains("://") { broker.to_string() } else { format!("kafka://{broker}") };
     let parsed = url::Url::parse(&candidate)
         .map_err(|error| KafkaError::Config(format!("broker 地址非法: {error}")))?;
     if !parsed.username().is_empty() || parsed.password().is_some() {
@@ -99,12 +88,7 @@ fn broker_host(broker: &str) -> KafkaResult<String> {
 
 /// 判断 host 是否为本机回环地址。
 fn host_is_loopback(host: &str) -> bool {
-    let host = host
-        .strip_prefix('[')
-        .and_then(|value| value.strip_suffix(']'))
-        .unwrap_or(host);
+    let host = host.strip_prefix('[').and_then(|value| value.strip_suffix(']')).unwrap_or(host);
     host.eq_ignore_ascii_case("localhost")
-        || host
-            .parse::<std::net::IpAddr>()
-            .is_ok_and(|ip| ip.is_loopback())
+        || host.parse::<std::net::IpAddr>().is_ok_and(|ip| ip.is_loopback())
 }

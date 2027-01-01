@@ -23,10 +23,8 @@ use kafkax::{ConsumerConfig, KafkaConfig, KafkaPool, PublishRecord};
 use tokio::task::JoinSet;
 
 fn unique_topic() -> String {
-    let nanos = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .expect("系统时间应晚于 UNIX_EPOCH")
-        .as_nanos();
+    let nanos =
+        SystemTime::now().duration_since(UNIX_EPOCH).expect("系统时间应晚于 UNIX_EPOCH").as_nanos();
     format!("kafkax_batch_{}_{}", std::process::id(), nanos)
 }
 
@@ -45,13 +43,9 @@ fn batched_config() -> KafkaConfig {
 async fn live_auto_batch_concurrent_publish_roundtrip() {
     const RECORDS: usize = 24;
 
-    let pool = KafkaPool::connect(batched_config())
-        .await
-        .expect("建连必须成功");
+    let pool = KafkaPool::connect(batched_config()).await.expect("建连必须成功");
     let topic = unique_topic();
-    pool.ensure_topic(&topic, 1, 1)
-        .await
-        .expect("幂等建主题必须成功");
+    pool.ensure_topic(&topic, 1, 1).await.expect("幂等建主题必须成功");
 
     let producer = pool.producer();
     let mut set = JoinSet::new();
@@ -70,9 +64,7 @@ async fn live_auto_batch_concurrent_publish_roundtrip() {
     }
     let mut offsets = Vec::with_capacity(RECORDS);
     while let Some(joined) = set.join_next().await {
-        let delivery = joined
-            .expect("publish 任务不得 panic")
-            .expect("攒批 publish 必须成功");
+        let delivery = joined.expect("publish 任务不得 panic").expect("攒批 publish 必须成功");
         assert_eq!(delivery.partition, 0);
         assert!(delivery.offset >= 0, "broker 必须分配真实 offset");
         offsets.push(delivery.offset);
@@ -106,7 +98,5 @@ async fn live_auto_batch_concurrent_publish_roundtrip() {
     drop(consumer);
 
     pool.delete_topic(&topic).await.expect("删除主题必须成功");
-    pool.close(Duration::from_secs(5))
-        .await
-        .expect("关闭必须成功");
+    pool.close(Duration::from_secs(5)).await.expect("关闭必须成功");
 }

@@ -11,9 +11,7 @@ impl KafkaConfigBuilder {
     /// 从默认值开始。
     #[must_use]
     pub fn new() -> Self {
-        Self {
-            inner: KafkaConfig::default(),
-        }
+        Self { inner: KafkaConfig::default() }
     }
 
     /// 设置 `bootstrap.servers`。

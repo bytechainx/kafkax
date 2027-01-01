@@ -200,29 +200,14 @@ mod tests {
 
     #[test]
     fn protocol_codes_classify_structurally() {
-        assert_eq!(
-            classify_protocol(ProtocolError::NotLeaderOrFollower),
-            Classified::Transient
-        );
+        assert_eq!(classify_protocol(ProtocolError::NotLeaderOrFollower), Classified::Transient);
         assert_eq!(
             classify_protocol(ProtocolError::UnknownTopicOrPartition),
             Classified::Transient
         );
-        assert_eq!(
-            classify_protocol(ProtocolError::MessageTooLarge),
-            Classified::Backend
-        );
-        assert_eq!(
-            classify_protocol(ProtocolError::UnknownTopicId),
-            Classified::Backend
-        );
-        assert_eq!(
-            classify_protocol(ProtocolError::SaslAuthenticationFailed),
-            Classified::Backend
-        );
-        assert_eq!(
-            classify_protocol(ProtocolError::RequestTimedOut),
-            Classified::Transient
-        );
+        assert_eq!(classify_protocol(ProtocolError::MessageTooLarge), Classified::Backend);
+        assert_eq!(classify_protocol(ProtocolError::UnknownTopicId), Classified::Backend);
+        assert_eq!(classify_protocol(ProtocolError::SaslAuthenticationFailed), Classified::Backend);
+        assert_eq!(classify_protocol(ProtocolError::RequestTimedOut), Classified::Transient);
     }
 }

@@ -26,12 +26,10 @@ fn refused_config() -> KafkaConfig {
 
 #[tokio::test]
 async fn connect_to_refused_address_returns_retryable_error() {
-    let result = tokio::time::timeout(
-        Duration::from_secs(10),
-        KafkaPool::connect(refused_config()),
-    )
-    .await
-    .expect("connect 必须受内部截止时间约束");
+    let result =
+        tokio::time::timeout(Duration::from_secs(10), KafkaPool::connect(refused_config()))
+            .await
+            .expect("connect 必须受内部截止时间约束");
     let error = result.expect_err("拒绝连接必须失败");
     assert!(error.is_retryable(), "连接失败应可重试: {error}");
     assert!(
@@ -47,9 +45,7 @@ async fn connect_to_refused_address_returns_retryable_error() {
 async fn connect_invalid_config_fails_before_network() {
     let mut config = KafkaConfig::default();
     config.brokers = "broker.example.com:9092".into();
-    let error = KafkaPool::connect(config)
-        .await
-        .expect_err("远程明文必须 fail-closed");
+    let error = KafkaPool::connect(config).await.expect_err("远程明文必须 fail-closed");
     assert!(matches!(error, KafkaError::Config(_)));
     assert!(!error.is_retryable());
 }
@@ -59,35 +55,19 @@ async fn unconnected_pool_rejects_every_io_operation() {
     let pool = KafkaPool::new(KafkaConfig::default()).expect("默认配置合法");
 
     assert!(matches!(pool.ping().await, Err(KafkaError::Connection(_))));
-    assert!(matches!(
-        pool.health_check().await,
-        Err(KafkaError::Connection(_))
-    ));
+    assert!(matches!(pool.health_check().await, Err(KafkaError::Connection(_))));
     let health = pool.health().await.expect("health 对未连接不报错");
     assert!(!health.ready);
-    assert!(
-        health.detail.contains("connection"),
-        "detail={}",
-        health.detail
-    );
+    assert!(health.detail.contains("connection"), "detail={}", health.detail);
 
     assert!(matches!(
         pool.consumer(ConsumerConfig::assign("orders", 0)).await,
         Err(KafkaError::Connection(_))
     ));
-    assert!(matches!(
-        pool.ensure_topic("orders", 3, 1).await,
-        Err(KafkaError::Connection(_))
-    ));
-    assert!(matches!(
-        pool.delete_topic("orders").await,
-        Err(KafkaError::Connection(_))
-    ));
+    assert!(matches!(pool.ensure_topic("orders", 3, 1).await, Err(KafkaError::Connection(_))));
+    assert!(matches!(pool.delete_topic("orders").await, Err(KafkaError::Connection(_))));
 
-    assert!(matches!(
-        pool.partition_watermarks("orders", 0).await,
-        Err(KafkaError::Connection(_))
-    ));
+    assert!(matches!(pool.partition_watermarks("orders", 0).await, Err(KafkaError::Connection(_))));
     for (topic, partition) in [("", 0), (" \t", 0), ("orders", -1)] {
         assert!(matches!(
             pool.partition_watermarks(topic, partition).await,
@@ -96,66 +76,39 @@ async fn unconnected_pool_rejects_every_io_operation() {
     }
     let producer = pool.producer();
     assert!(matches!(
-        producer
-            .publish(PublishRecord::payload(
-                "orders",
-                0,
-                Bytes::from_static(b"x")
-            ))
-            .await,
+        producer.publish(PublishRecord::payload("orders", 0, Bytes::from_static(b"x"))).await,
         Err(KafkaError::Connection(_))
     ));
     assert!(matches!(
         producer
-            .publish_with_key(
-                "orders",
-                0,
-                Bytes::from_static(b"k"),
-                Bytes::from_static(b"v")
-            )
+            .publish_with_key("orders", 0, Bytes::from_static(b"k"), Bytes::from_static(b"v"))
             .await,
         Err(KafkaError::Connection(_))
     ));
 
     // 形状非法在接触 broker 之前就失败
     assert!(matches!(
-        producer
-            .publish_to_partition("orders", -1, Bytes::new())
-            .await,
+        producer.publish_to_partition("orders", -1, Bytes::new()).await,
         Err(KafkaError::Config(_))
     ));
     assert!(matches!(
         pool.consumer(ConsumerConfig::assign("orders", -1)).await,
         Err(KafkaError::Config(_))
     ));
-    assert!(matches!(
-        pool.ensure_topic("orders", 0, 1).await,
-        Err(KafkaError::Config(_))
-    ));
-    assert!(matches!(
-        pool.delete_topic("  ").await,
-        Err(KafkaError::Config(_))
-    ));
+    assert!(matches!(pool.ensure_topic("orders", 0, 1).await, Err(KafkaError::Config(_))));
+    assert!(matches!(pool.delete_topic("  ").await, Err(KafkaError::Config(_))));
 }
 
 #[tokio::test]
 async fn closed_pool_rejects_new_operations() {
     let pool = KafkaPool::new(KafkaConfig::default()).expect("默认配置合法");
-    pool.close(Duration::from_millis(200))
-        .await
-        .expect("关闭应成功");
+    pool.close(Duration::from_millis(200)).await.expect("关闭应成功");
     assert!(pool.is_closed());
     assert!(pool.stats().closed);
 
     assert!(matches!(pool.ping().await, Err(KafkaError::Closed(_))));
-    assert!(matches!(
-        pool.partition_watermarks("orders", 0).await,
-        Err(KafkaError::Closed(_))
-    ));
-    assert!(matches!(
-        pool.health_check().await,
-        Err(KafkaError::Closed(_))
-    ));
+    assert!(matches!(pool.partition_watermarks("orders", 0).await, Err(KafkaError::Closed(_))));
+    assert!(matches!(pool.health_check().await, Err(KafkaError::Closed(_))));
     assert!(matches!(pool.health().await, Err(KafkaError::Closed(_))));
     assert!(matches!(
         pool.consumer(ConsumerConfig::assign("orders", 0)).await,
@@ -175,9 +128,7 @@ async fn closed_pool_rejects_new_operations() {
     assert!(stats.publish_failed >= 1);
 
     // 重复关闭是幂等的
-    pool.close(Duration::from_millis(200))
-        .await
-        .expect("重复关闭应成功");
+    pool.close(Duration::from_millis(200)).await.expect("重复关闭应成功");
 }
 
 #[tokio::test]
@@ -189,8 +140,6 @@ async fn tls_config_rejects_missing_ca_file() {
         .connect_timeout(Duration::from_millis(300))
         .build()
         .expect("配置本身合法");
-    let error = KafkaPool::connect(config)
-        .await
-        .expect_err("CA 文件不存在必须失败");
+    let error = KafkaPool::connect(config).await.expect_err("CA 文件不存在必须失败");
     assert!(matches!(error, KafkaError::Config(_)), "分类异常: {error}");
 }

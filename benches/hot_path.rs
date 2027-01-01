@@ -64,14 +64,8 @@ fn main() {
         black_box(partition_for_key(key.as_bytes(), 8));
     }
     let elapsed = start.elapsed();
-    #[expect(
-        clippy::print_stdout,
-        reason = "自定义基准测试入口需要向 stdout 输出吞吐报告"
-    )]
+    #[expect(clippy::print_stdout, reason = "自定义基准测试入口需要向 stdout 输出吞吐报告")]
     {
-        println!(
-            "bench_kafkax_hot_path: iters={n} total={elapsed:?} per_iter={:?}",
-            elapsed / n
-        );
+        println!("bench_kafkax_hot_path: iters={n} total={elapsed:?} per_iter={:?}", elapsed / n);
     }
 }

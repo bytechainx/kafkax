@@ -59,9 +59,7 @@ impl Lifecycle {
     pub(crate) fn start_operation(&self) -> KafkaResult<OperationGuard> {
         self.ensure_open()?;
         self.inner.active.fetch_add(1, Ordering::AcqRel);
-        let guard = OperationGuard {
-            inner: Arc::clone(&self.inner),
-        };
+        let guard = OperationGuard { inner: Arc::clone(&self.inner) };
         if self.is_closed() {
             drop(guard);
             return Err(KafkaError::Closed("连接池正在关闭".into()));
@@ -143,15 +141,9 @@ mod tests {
             .await
             .expect_err("存在在途操作时 close 不得提前成功");
         drop(operation);
-        close_task
-            .await
-            .expect("等待 close 任务")
-            .expect("关闭应在守卫释放后完成");
+        close_task.await.expect("等待 close 任务").expect("关闭应在守卫释放后完成");
 
-        let error = lifecycle
-            .start_operation()
-            .err()
-            .expect("关闭后必须拒绝新操作");
+        let error = lifecycle.start_operation().err().expect("关闭后必须拒绝新操作");
         assert!(matches!(error, KafkaError::Closed(_)));
     }
 
@@ -159,10 +151,8 @@ mod tests {
     async fn close_deadline_expires_but_state_stays_closed() {
         let lifecycle = Lifecycle::new();
         let operation = lifecycle.start_operation().expect("注册在途操作");
-        let error = lifecycle
-            .close(Duration::from_millis(5))
-            .await
-            .expect_err("在途操作未释放应超时");
+        let error =
+            lifecycle.close(Duration::from_millis(5)).await.expect_err("在途操作未释放应超时");
         assert!(matches!(error, KafkaError::Timeout(_)));
         assert!(lifecycle.is_closed());
         drop(operation);
@@ -180,10 +170,7 @@ mod tests {
             send_or_shutdown(&sender, 2_u8, &mut shutdown).await
         });
 
-        lifecycle
-            .close(Duration::from_secs(1))
-            .await
-            .expect("关闭应取消背压发送");
+        lifecycle.close(Duration::from_secs(1)).await.expect("关闭应取消背压发送");
         assert!(!send_task.await.expect("等待背压任务"));
         assert_eq!(receiver.recv().await, Some(1));
         assert_eq!(receiver.recv().await, None);

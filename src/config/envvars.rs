@@ -47,19 +47,11 @@ impl KafkaConfig {
         }
         if let Ok(value) = std::env::var(ENV_SASL_USERNAME) {
             let username = value.trim();
-            self.sasl_username = if username.is_empty() {
-                None
-            } else {
-                Some(username.into())
-            };
+            self.sasl_username = if username.is_empty() { None } else { Some(username.into()) };
         }
         if let Ok(value) = std::env::var(ENV_SASL_PASSWORD) {
             let password = value.trim();
-            self.sasl_password = if password.is_empty() {
-                None
-            } else {
-                Some(password.into())
-            };
+            self.sasl_password = if password.is_empty() { None } else { Some(password.into()) };
         }
         if let Ok(value) = std::env::var(ENV_TLS) {
             self.tls = parse_bool(&value, ENV_TLS)?;

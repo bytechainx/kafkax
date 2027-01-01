@@ -36,22 +36,12 @@ pub struct ConsumerConfig {
 impl ConsumerConfig {
     /// 订阅 topic 的分区 0，从最早开始。
     pub fn subscribe(topic: impl Into<String>) -> Self {
-        Self {
-            topic: topic.into(),
-            partition: 0,
-            from_beginning: true,
-            start_offset: None,
-        }
+        Self { topic: topic.into(), partition: 0, from_beginning: true, start_offset: None }
     }
 
     /// 显式指定 topic 与分区，从最早开始。
     pub fn assign(topic: impl Into<String>, partition: i32) -> Self {
-        Self {
-            topic: topic.into(),
-            partition,
-            from_beginning: true,
-            start_offset: None,
-        }
+        Self { topic: topic.into(), partition, from_beginning: true, start_offset: None }
     }
 
     /// 指定显式起始 offset（覆盖 `from_beginning`）。
@@ -84,9 +74,7 @@ pub struct KafkaConsumer {
 
 impl std::fmt::Debug for KafkaConsumer {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("KafkaConsumer")
-            .field("pool", &self.pool)
-            .finish_non_exhaustive()
+        f.debug_struct("KafkaConsumer").field("pool", &self.pool).finish_non_exhaustive()
     }
 }
 
@@ -94,9 +82,7 @@ impl KafkaConsumer {
     /// 建立分区消费会话（仅供 [`KafkaPool::consumer`] 调用）。
     pub(crate) async fn connect(pool: KafkaPool, config: ConsumerConfig) -> KafkaResult<Self> {
         validate_consumer_config(&config)?;
-        let client = pool
-            .partition_client(&config.topic, config.partition)
-            .await?;
+        let client = pool.partition_client(&config.topic, config.partition).await?;
         let start = config.resolve_start_offset();
         let mut stream = StreamConsumerBuilder::new(client, start).build();
         let (tx, rx) = mpsc::channel(CONSUMER_BUFFER_CAPACITY);
@@ -118,11 +104,8 @@ impl KafkaConsumer {
                 let output = match item {
                     Ok((record_offset, _high_watermark)) => {
                         let record = record_offset.record;
-                        let headers = record
-                            .headers
-                            .into_iter()
-                            .map(|(k, v)| (k, Bytes::from(v)))
-                            .collect();
+                        let headers =
+                            record.headers.into_iter().map(|(k, v)| (k, Bytes::from(v))).collect();
                         Ok(KafkaMessage {
                             topic: topic.clone(),
                             partition,
@@ -232,10 +215,7 @@ mod tests {
     #[test]
     fn start_offset_matrix() {
         let mut config = ConsumerConfig::subscribe("t");
-        assert!(matches!(
-            config.resolve_start_offset(),
-            StartOffset::Earliest
-        ));
+        assert!(matches!(config.resolve_start_offset(), StartOffset::Earliest));
         config.from_beginning = false;
         assert!(matches!(config.resolve_start_offset(), StartOffset::Latest));
         config.start_offset = Some(12);
@@ -244,10 +224,7 @@ mod tests {
         let assigned = ConsumerConfig::assign("t", 1).with_start_offset(5);
         assert_eq!(assigned.partition, 1);
         assert!(!assigned.from_beginning);
-        assert!(matches!(
-            assigned.resolve_start_offset(),
-            StartOffset::At(5)
-        ));
+        assert!(matches!(assigned.resolve_start_offset(), StartOffset::At(5)));
     }
 
     #[test]
@@ -259,11 +236,8 @@ mod tests {
     async fn recv_batch_rejects_zero_max() {
         let pool = KafkaPool::new(crate::config::KafkaConfig::default()).expect("配置合法");
         // 不建立真实消费会话即可验证入参校验：max==0 在 ensure_open 前拒绝。
-        let mut consumer = KafkaConsumer {
-            rx: mpsc::channel(1).1,
-            pool,
-            task: tokio::spawn(async {}),
-        };
+        let mut consumer =
+            KafkaConsumer { rx: mpsc::channel(1).1, pool, task: tokio::spawn(async {}) };
         assert!(matches!(
             consumer.recv_batch(0, Duration::from_millis(1)).await,
             Err(KafkaError::Config(_))

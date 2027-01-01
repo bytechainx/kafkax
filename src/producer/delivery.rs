@@ -71,10 +71,7 @@ pub(super) fn apply_limited_produce_outcome<E>(
             match offsets.as_slice() {
                 [offset] => {
                     pool.record_publish_ok();
-                    Ok(Delivery {
-                        partition,
-                        offset: *offset,
-                    })
+                    Ok(Delivery { partition, offset: *offset })
                 }
                 other => {
                     pool.record_publish_err();

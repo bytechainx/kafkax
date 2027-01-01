@@ -52,10 +52,7 @@ fn public_types_are_send_and_sync() {
 #[test]
 fn partition_watermarks_expose_offset_bounds() {
     fn check_traits<T: std::fmt::Debug + Copy + Eq>(_: T) {}
-    let bounds = PartitionWatermarks {
-        earliest: 2,
-        latest: 5,
-    };
+    let bounds = PartitionWatermarks { earliest: 2, latest: 5 };
     check_traits(bounds);
     assert_eq!(bounds.earliest..bounds.latest, 2..5);
 }
@@ -110,14 +107,7 @@ async fn default_exports_have_behavior_paths() {
     assert!(parse_bus_id(&message.bus_id()).is_some());
 
     // 交付回执与统计
-    assert_eq!(
-        Delivery {
-            partition: 0,
-            offset: 1
-        }
-        .offset,
-        1
-    );
+    assert_eq!(Delivery { partition: 0, offset: 1 }.offset, 1);
     let stats = KafkaPoolStats::default();
     assert_eq!((stats.published, stats.closed), (0, false));
 
@@ -125,12 +115,7 @@ async fn default_exports_have_behavior_paths() {
     let store = MemoryOffsetStore::new().shared();
     store.commit("t", 0, 3).await.expect("提交位点");
     assert_eq!(store.committed("t", 0).await.expect("读取位点"), Some(4));
-    assert_eq!(
-        resolve_start_offset(store.as_ref(), "t", 0)
-            .await
-            .expect("解析起点"),
-        Some(4)
-    );
+    assert_eq!(resolve_start_offset(store.as_ref(), "t", 0).await.expect("解析起点"), Some(4));
 
     // 错误映射与可重试判定
     let retryable = map_kafka_error("surface", std::io::Error::other("connection refused"));
@@ -146,10 +131,8 @@ async fn default_exports_have_behavior_paths() {
     assert_eq!(pool.config().security_protocol(), "PLAINTEXT");
     // delete_records 入参校验：非法参数在触网前即拒绝
     for (topic, partition, offset) in [("", 0, 0), ("t", -1, 0), ("t", 0, -1)] {
-        let err = pool
-            .delete_records(topic, partition, offset)
-            .await
-            .expect_err("非法参数必须被拒绝");
+        let err =
+            pool.delete_records(topic, partition, offset).await.expect_err("非法参数必须被拒绝");
         assert!(matches!(err, KafkaError::Config(_)), "unexpected: {err}");
     }
     pool.close(Duration::from_millis(200)).await.expect("关闭");
@@ -165,8 +148,5 @@ fn kafka_result_alias_is_usable_in_public_signatures() {
         }
     }
     assert_eq!(classify(Ok(())), "ok");
-    assert_eq!(
-        classify(Err(KafkaError::Unsupported("x".into()))),
-        "unsupported"
-    );
+    assert_eq!(classify(Err(KafkaError::Unsupported("x".into()))), "unsupported");
 }

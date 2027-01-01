@@ -20,10 +20,7 @@ fn partition_for_key_is_stable_and_in_range() {
         for key in [b"orders-42".as_slice(), b"user-7", b"", b"a/b"] {
             let first = partition_for_key(key, partitions);
             assert_eq!(first, partition_for_key(key, partitions), "必须稳定");
-            assert!(
-                (0..partitions).contains(&first),
-                "必须在 [0, {partitions}) 内"
-            );
+            assert!((0..partitions).contains(&first), "必须在 [0, {partitions}) 内");
         }
     }
 
@@ -38,9 +35,8 @@ fn partition_for_key_is_stable_and_in_range() {
     assert_eq!(partition_for_key(b"a/b", 3), 0);
 
     // 不同 key 不应全部塌缩到同一分区（否则等于没有路由）
-    let distinct: std::collections::HashSet<i32> = (0..64)
-        .map(|index| partition_for_key(index.to_string().as_bytes(), 8))
-        .collect();
+    let distinct: std::collections::HashSet<i32> =
+        (0..64).map(|index| partition_for_key(index.to_string().as_bytes(), 8)).collect();
     assert!(distinct.len() > 1, "不同 key 不应塌缩到同一分区");
 }
 
@@ -55,10 +51,7 @@ fn bus_id_roundtrip_and_malformed_input() {
     assert_eq!(parse_bus_id(&nested), Some(("tenant/orders", 0, 1)));
 
     // 负数 offset / 大 offset
-    assert_eq!(
-        parse_bus_id(&encode_bus_id("t", 0, i64::MAX)),
-        Some(("t", 0, i64::MAX))
-    );
+    assert_eq!(parse_bus_id(&encode_bus_id("t", 0, i64::MAX)), Some(("t", 0, i64::MAX)));
 
     for bad in ["", "onlytopic", "/0/1", "t/x/1", "t/0/x", "t/0"] {
         assert_eq!(parse_bus_id(bad), None, "应拒绝: {bad}");
@@ -88,10 +81,7 @@ async fn memory_offset_store_commit_semantics() {
     // 单调：落后的提交不回退
     store.commit("orders", 0, 2).await.expect("旧提交幂等");
     assert_eq!(store.committed("orders", 0).await.expect("读取"), Some(6));
-    store
-        .put_next("orders", 0, 3)
-        .await
-        .expect("旧 put_next 幂等");
+    store.put_next("orders", 0, 3).await.expect("旧 put_next 幂等");
     assert_eq!(store.committed("orders", 0).await.expect("读取"), Some(6));
 
     // 分区隔离
@@ -100,34 +90,15 @@ async fn memory_offset_store_commit_semantics() {
     assert_eq!(store.committed("orders", 1).await.expect("读取"), Some(10));
 
     // 非法位点
-    assert!(matches!(
-        store.commit("orders", 0, -1).await,
-        Err(KafkaError::Config(_))
-    ));
-    assert!(matches!(
-        store.commit("orders", 0, i64::MAX).await,
-        Err(KafkaError::Config(_))
-    ));
-    assert!(matches!(
-        store.put_next("orders", 0, -1).await,
-        Err(KafkaError::Config(_))
-    ));
+    assert!(matches!(store.commit("orders", 0, -1).await, Err(KafkaError::Config(_))));
+    assert!(matches!(store.commit("orders", 0, i64::MAX).await, Err(KafkaError::Config(_))));
+    assert!(matches!(store.put_next("orders", 0, -1).await, Err(KafkaError::Config(_))));
 
     // resolve_start_offset 读取的就是 next-to-read
     let shared = store.shared();
     shared.commit("t", 0, 7).await.expect("提交");
-    assert_eq!(
-        resolve_start_offset(shared.as_ref(), "t", 0)
-            .await
-            .expect("解析"),
-        Some(8)
-    );
-    assert_eq!(
-        resolve_start_offset(shared.as_ref(), "t", 1)
-            .await
-            .expect("解析"),
-        None
-    );
+    assert_eq!(resolve_start_offset(shared.as_ref(), "t", 0).await.expect("解析"), Some(8));
+    assert_eq!(resolve_start_offset(shared.as_ref(), "t", 1).await.expect("解析"), None);
 }
 
 #[test]
@@ -163,10 +134,7 @@ fn error_retry_classification() {
     assert!(!KafkaError::Io(std::io::Error::other("x")).is_retryable());
 
     // 错误文本不得回显驱动原文
-    let error = map_kafka_error(
-        "connect",
-        std::io::Error::other("host=10.1.2.3 password=hunter2"),
-    );
+    let error = map_kafka_error("connect", std::io::Error::other("host=10.1.2.3 password=hunter2"));
     let text = error.to_string();
     assert!(!text.contains("10.1.2.3"));
     assert!(!text.contains("hunter2"));
@@ -179,10 +147,7 @@ fn consumer_config_construction() {
     assert_eq!(subscribed.partition, 0);
     assert!(subscribed.from_beginning);
     assert_eq!(subscribed.start_offset, None);
-    assert_eq!(
-        format!("{:?}", subscribed.resolve_start_offset()),
-        "Earliest"
-    );
+    assert_eq!(format!("{:?}", subscribed.resolve_start_offset()), "Earliest");
 
     let assigned = ConsumerConfig::assign("orders", 3);
     assert_eq!(assigned.partition, 3);
@@ -190,16 +155,10 @@ fn consumer_config_construction() {
 
     let explicit = ConsumerConfig::assign("orders", 3).with_start_offset(77);
     assert_eq!(explicit.start_offset, Some(77));
-    assert!(
-        !explicit.from_beginning,
-        "显式 offset 必须覆盖 from_beginning"
-    );
+    assert!(!explicit.from_beginning, "显式 offset 必须覆盖 from_beginning");
     assert_eq!(format!("{:?}", explicit.resolve_start_offset()), "At(77)");
 
-    let latest = ConsumerConfig {
-        from_beginning: false,
-        ..ConsumerConfig::subscribe("orders")
-    };
+    let latest = ConsumerConfig { from_beginning: false, ..ConsumerConfig::subscribe("orders") };
     assert_eq!(format!("{:?}", latest.resolve_start_offset()), "Latest");
 }
 
@@ -214,10 +173,7 @@ fn publish_record_builder() {
     assert_eq!(record.payload.as_ref(), b"payload");
     assert_eq!(record.key.as_ref().map(AsRef::as_ref), Some(&b"key"[..]));
     assert_eq!(record.headers.len(), 1, "同名 header 覆盖");
-    assert_eq!(
-        record.headers.get("trace-id").map(AsRef::as_ref),
-        Some(&b"def"[..])
-    );
+    assert_eq!(record.headers.get("trace-id").map(AsRef::as_ref), Some(&b"def"[..]));
 
     let message = KafkaMessage {
         topic: "orders".into(),
@@ -228,10 +184,7 @@ fn publish_record_builder() {
         headers: record.headers,
         timestamp: None,
     };
-    assert_eq!(
-        message.header("trace-id").map(AsRef::as_ref),
-        Some(&b"def"[..])
-    );
+    assert_eq!(message.header("trace-id").map(AsRef::as_ref), Some(&b"def"[..]));
     assert!(message.header("missing").is_none());
 }
 
@@ -244,10 +197,5 @@ async fn offset_commit_store_is_usable_as_trait_object() {
     let shared: std::sync::Arc<dyn OffsetCommitStore> =
         std::sync::Arc::new(MemoryOffsetStore::new());
     shared.commit("t", 0, 4).await.expect("提交");
-    assert_eq!(
-        resolve_start_offset(shared.as_ref(), "t", 0)
-            .await
-            .expect("解析"),
-        Some(5)
-    );
+    assert_eq!(resolve_start_offset(shared.as_ref(), "t", 0).await.expect("解析"), Some(5));
 }

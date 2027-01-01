@@ -141,10 +141,7 @@ mod tests {
         pool.close(Duration::from_millis(200)).await.expect("关闭");
         assert!(pool.stats().closed);
         assert!(pool.is_closed());
-        assert!(matches!(
-            pool.ensure_open().expect_err("已关闭"),
-            KafkaError::Closed(_)
-        ));
+        assert!(matches!(pool.ensure_open().expect_err("已关闭"), KafkaError::Closed(_)));
         assert!(matches!(
             pool.health().await.expect_err("已关闭时 health 报错"),
             KafkaError::Closed(_)
@@ -177,25 +174,11 @@ mod tests {
 
     #[test]
     fn topic_error_text_classification() {
-        for message in [
-            "Topic already exists",
-            "TOPIC_ALREADY_EXISTS",
-            "already present",
-        ] {
-            assert!(
-                is_topic_already_exists_error(message),
-                "应识别为已存在: {message}"
-            );
+        for message in ["Topic already exists", "TOPIC_ALREADY_EXISTS", "already present"] {
+            assert!(is_topic_already_exists_error(message), "应识别为已存在: {message}");
         }
-        for message in [
-            "connection refused",
-            "not authorized",
-            "invalid replication factor",
-        ] {
-            assert!(
-                !is_topic_already_exists_error(message),
-                "不应误判: {message}"
-            );
+        for message in ["connection refused", "not authorized", "invalid replication factor"] {
+            assert!(!is_topic_already_exists_error(message), "不应误判: {message}");
         }
         for message in ["UNKNOWN_TOPIC_OR_PARTITION", "does not exist", "not_exist"] {
             assert!(is_topic_missing_error(message), "应识别为不存在: {message}");
@@ -209,30 +192,19 @@ mod tests {
         pool.record_publish_timeout();
         let stats = pool.stats();
         assert_eq!(
-            (
-                stats.publish_timeouts,
-                stats.publish_cancelled,
-                stats.publish_failed
-            ),
+            (stats.publish_timeouts, stats.publish_cancelled, stats.publish_failed),
             (1, 0, 1)
         );
         pool.record_publish_cancelled();
         let stats = pool.stats();
         assert_eq!(
-            (
-                stats.publish_timeouts,
-                stats.publish_cancelled,
-                stats.publish_failed
-            ),
+            (stats.publish_timeouts, stats.publish_cancelled, stats.publish_failed),
             (1, 1, 2)
         );
         pool.record_publish_ok();
         pool.record_topic_ensured();
         pool.record_topic_deleted();
         let stats = pool.stats();
-        assert_eq!(
-            (stats.published, stats.topics_ensured, stats.topics_deleted),
-            (1, 1, 1)
-        );
+        assert_eq!((stats.published, stats.topics_ensured, stats.topics_deleted), (1, 1, 1));
     }
 }
